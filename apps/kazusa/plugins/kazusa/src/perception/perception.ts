@@ -307,6 +307,8 @@ export interface PerceptionDelivery {
 /** The guidance skills, by what they are for. */
 const GUIDANCE = {
   lifecycle: "task-lifecycle",
+  speak: "speak-guidance",
+  message: "send-message-guidance",
 } as const;
 
 /** Guidance skills for a delivery, by name, and their bodies as it says them. */
@@ -1475,7 +1477,12 @@ export class Perception {
           ? this.batch(available.filter((item) => item.action === "STEER"))
           : [];
       if (steering.length) {
-        const guidance = await this.guidanceFor(agentId, state, "steer");
+        const guidance = await this.guidanceFor(
+          agentId,
+          state,
+          "steer",
+          steering,
+        );
         if (this.carry(agentId, state, steering, guidance)) {
           await this.save(agentId, state);
           continue;
@@ -1490,7 +1497,12 @@ export class Perception {
           ? this.batch(available.filter((item) => item.action === "STEER"))
           : [];
         if (steer.length) {
-          const guidance = await this.guidanceFor(agentId, state, "steer");
+          const guidance = await this.guidanceFor(
+            agentId,
+            state,
+            "steer",
+            steer,
+          );
           if (this.carry(agentId, state, steer, guidance)) {
             await this.save(agentId, state);
             continue;
@@ -2004,12 +2016,13 @@ export class Perception {
     agentId: string,
     state: PerceptionState,
     mode: PerceptionDelivery["mode"],
+    bundle: PendingItem[],
   ): Promise<Guidance | undefined> {
     // Called once a brain slot is taken and before the turn is dispatched:
     // a throw here would strand the slot, so a failure costs only the
     // guidance.
     try {
-      return await this.chooseGuidance(agentId, state, mode);
+      return await this.chooseGuidance(agentId, state, mode, bundle);
     } catch (error: unknown) {
       this.warn(error);
       return undefined;
@@ -2020,6 +2033,7 @@ export class Perception {
     agentId: string,
     state: PerceptionState,
     mode: PerceptionDelivery["mode"],
+    bundle: PendingItem[],
   ): Promise<Guidance | undefined> {
     // The console has no activity in the world to choose.
     if (
@@ -2041,9 +2055,17 @@ export class Perception {
           ]
         : [],
     );
-    const names = (needsActivity ? [skills.lifecycle] : []).filter(
-      (name) => !given.has(name),
-    );
+    // Where they can be heard: a line in a huddle is said aloud, a line in a
+    // chat is texted. Said only when that is what reached them, so a turn
+    // about a sighting or a check-in is not told how to talk.
+    const lines = bundle.filter(isChatLine);
+    const inHuddle = lines.some(isHuddle);
+    const inChat = lines.some((item) => !isHuddle(item));
+    const names = [
+      ...(needsActivity ? [skills.lifecycle] : []),
+      ...(inHuddle ? [skills.speak] : []),
+      ...(inChat ? [skills.message] : []),
+    ].filter((name) => !given.has(name));
     if (!names.length) return undefined;
     return {
       names,
@@ -2194,7 +2216,7 @@ export class Perception {
         agentId,
         bundle,
         mode,
-        await this.guidanceFor(agentId, state, mode),
+        await this.guidanceFor(agentId, state, mode, bundle),
       );
       if (mode === "followup") {
         // A new turn: its first build needs this message's embedding, so start
