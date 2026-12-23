@@ -4,6 +4,7 @@ import { Button as BaseButton } from "@ui-sdk/react/button";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "./button";
 import { cx } from "./cx";
+import { useUiLabels } from "./labels";
 import { PaneBackButton } from "./pane-nav";
 
 export function SettingsPage({
@@ -23,7 +24,8 @@ export function SettingsPage({
           {title}
         </h1>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-6 max-sm:px-4">
+      {/* Holds the hidden inputs in it, which else make the whole page scroll. */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto p-6 max-sm:px-4">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-7">
           {description ? (
             <p className="-mb-2 text-sm leading-relaxed text-pretty text-ui-soft">
@@ -118,9 +120,9 @@ export function SettingsRow({
         fresh && "bg-ui-accent-tint duration-0",
       )}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {icon}
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-40 flex-1 flex-col gap-0.5">
           <div className="truncate text-sm font-bold text-ui-ink">{title}</div>
           {detail ? (
             <div className="text-xs leading-normal text-pretty text-ui-soft">
@@ -244,8 +246,8 @@ export function SaveBar({
   dirty,
   saving,
   onDiscard,
-  saveLabel = "Save changes",
-  discardLabel = "Discard",
+  saveLabel,
+  discardLabel,
 }: {
   dirty: boolean;
   saving: boolean;
@@ -253,11 +255,12 @@ export function SaveBar({
   saveLabel?: string;
   discardLabel?: string;
 }) {
+  const labels = useUiLabels();
   if (!dirty) return null;
   return (
     <div className="sticky bottom-0 z-10 flex items-center justify-between gap-3 rounded-2xl ui-raised px-4 py-2.5">
       <span className="text-sm font-semibold text-ui-soft">
-        Unsaved changes
+        {labels.unsavedChanges}
       </span>
       <div className="flex items-center gap-2">
         <Button
@@ -267,10 +270,10 @@ export function SaveBar({
           disabled={saving}
           onClick={onDiscard}
         >
-          {discardLabel}
+          {discardLabel ?? labels.discard}
         </Button>
         <Button type="submit" tone="primary" size="sm" pending={saving}>
-          {saveLabel}
+          {saveLabel ?? labels.saveChanges}
         </Button>
       </div>
     </div>

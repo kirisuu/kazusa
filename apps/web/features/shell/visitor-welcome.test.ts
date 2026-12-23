@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import type { VisitorNote } from "@kazusa/client";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { render } from "@/lib/i18n/testing";
 import { VisitorWelcome } from "./visitor-welcome";
 
 const mocks = vi.hoisted(() => ({
@@ -88,6 +89,32 @@ describe("the visitor welcome", () => {
       cleanup();
       window.localStorage.clear();
     }
+  });
+
+  it("comes back for a new note, but not for one already closed", async () => {
+    const visit = () => render(createElement(VisitorWelcome));
+    const explore = async () => {
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Explore" }));
+      cleanup();
+    };
+    visit();
+    await explore();
+    visit();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+
+    mocks.note = { text: "Time is paused until morning." };
+    visit();
+    await screen.findByText("Time is paused until morning.");
+    await explore();
+    visit();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+
+    mocks.note = undefined;
+    visit();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("is never shown to someone who can play", () => {

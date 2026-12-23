@@ -3,7 +3,7 @@
 import { MODEL_OFF, type EmbeddingModelOption } from "@kazusa/client";
 import { FolderOpenIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "@/ui/toast";
+import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import {
   useDecisionModels,
@@ -15,15 +15,25 @@ import { useProviderLabel } from "@/hooks/use-providers";
 import { useSources } from "@/lib/source/provider";
 import { Button } from "@/ui/button";
 import { AlertDialog, AlertPanel } from "@/ui/dialog";
-import { Callout, SettingsPage, SettingsSection } from "@/ui/settings";
-import { ModelPicker, RoleField, ThinkingPicker } from "./model-pickers";
-import { ProviderSettings } from "./provider-settings";
+import {
+  Callout,
+  SettingsGroup,
+  SettingsPage,
+  SettingsSection,
+} from "@/ui/settings";
+import { toast } from "@/ui/toast";
+import {
+  ModelPicker,
+  ModelRow,
+  RoleRow,
+  ThinkingPicker,
+} from "./model-pickers";
+import { ProviderSettings, useProviderRows } from "./provider-settings";
 import { Unavailable } from "./unavailable";
-import { VoiceModelSettings } from "./voice-settings";
-
-const count = new Intl.NumberFormat("en");
+import { VoiceModelRows } from "./voice-settings";
 
 function ConfigFiles() {
+  const t = useTranslations("settingsPages.models");
   const { isLocal } = useAccess();
   if (!isLocal) return null;
 
@@ -38,16 +48,16 @@ function ConfigFiles() {
       error?: string;
     } | null;
     if (!result?.path) {
-      toast.error("Couldn't open that file", { description: result?.error });
+      toast.error(t("configFile.openFailed"), { description: result?.error });
       return;
     }
-    toast.success("Opened the folder", { description: result.path });
+    toast.success(t("configFile.openedFolder"), { description: result.path });
   }
 
   return (
     <SettingsSection
-      title="OpenClaw settings file"
-      description="Edit advanced Gateway and model options by hand."
+      title={t("configFile.title")}
+      description={t("configFile.description")}
       action={
         <Button
           tone="soft"
@@ -55,66 +65,52 @@ function ConfigFiles() {
           icon={<FolderOpenIcon aria-hidden />}
           onClick={() => reveal()}
         >
-          Show file
+          {t("configFile.showFile")}
         </Button>
       }
     />
   );
 }
 
-function SystemAgentModel({ agentId }: { agentId: string }) {
-  const { data, select } = useModels(agentId);
+function ConsoleRow({ agentId }: { agentId: string }) {
+  const t = useTranslations("settingsPages.models");
   return (
-    <SettingsSection
-      title="System console"
-      action={
-        data?.overrides?.model ? (
-          <Button tone="link" size="sm" onClick={() => void select(null)}>
-            Use console default
-          </Button>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-bold text-ui-ink">Model</span>
-          <ModelPicker
-            agentId={agentId}
-            label="Console model"
-            className="max-w-md"
-            ownDefault="Console default"
-          />
-        </div>
-        <ThinkingPicker
-          agentId={agentId}
-          label="Console reasoning"
-          className="max-w-md"
-        />
-      </div>
-    </SettingsSection>
+    <ModelRow title={t("console.title")} description={t("console.description")}>
+      <ModelPicker
+        agentId={agentId}
+        label={t("console.modelLabel")}
+        ownDefault={t("console.ownDefault")}
+      />
+      <ThinkingPicker agentId={agentId} label={t("console.reasoningLabel")} />
+    </ModelRow>
   );
 }
 
-function DecisionSettings() {
+function DecisionRow() {
+  const t = useTranslations("settingsPages.models");
   const { data, error, select } = useDecisionModels();
   const providerLabel = useProviderLabel();
   const options = data?.options ?? [];
   const current = options.find((option) => option.ref === data?.current);
   const missing =
     current && !current.available
-      ? `Add a ${providerLabel(current.provider)} key under Providers to use this.`
+      ? t("missingKey", { provider: providerLabel(current.provider) })
       : undefined;
 
   return (
-    <RoleField
-      title="Decision model"
-      description="Quick judge that decides whether a character should reply. Without one, characters react to everything (slower and higher token cost)."
+    <RoleRow
+      title={t("decisions.title")}
+      model={t("decisions.modelLabel")}
+      description={t("decisions.description")}
       options={options}
       current={data?.current}
       loading={!data}
       error={error}
       onSelect={(ref) => void select(ref)}
-      none={{ label: "None", hint: "Characters react to everything" }}
+      none={{
+        label: t("decisions.noneLabel"),
+        hint: t("decisions.noneHint"),
+      }}
       note={
         missing ? <p className="text-xs text-ui-danger">{missing}</p> : null
       }
@@ -122,7 +118,8 @@ function DecisionSettings() {
   );
 }
 
-function MemorySearchSettings() {
+function MemorySearchRow() {
+  const t = useTranslations("settingsPages.models");
   const { data, error, select } = useEmbeddingModels();
   const providerLabel = useProviderLabel();
   const [pending, setPending] = useState<EmbeddingModelOption>();
@@ -141,22 +138,29 @@ function MemorySearchSettings() {
   const status = !current
     ? undefined
     : !current.available
-      ? `Add a ${providerLabel(current.provider)} key under Providers to use this.`
+      ? t("missingKey", { provider: providerLabel(current.provider) })
       : progress && progress.embedded < progress.total
-        ? `Indexing ${count.format(progress.embedded)} of ${count.format(progress.total)} passages.`
+        ? t("memorySearch.indexing", {
+            embedded: progress.embedded,
+            total: progress.total,
+          })
         : undefined;
 
   return (
     <>
-      <RoleField
-        title="Memory search model"
-        description="Finds memories by meaning instead of exact keywords alone."
+      <RoleRow
+        title={t("memorySearch.title")}
+        model={t("memorySearch.modelLabel")}
+        description={t("memorySearch.description")}
         options={options}
         current={data?.current}
         loading={!data}
         error={error}
         onSelect={choose}
-        none={{ label: "None", hint: "Memories are found by keywords" }}
+        none={{
+          label: t("memorySearch.noneLabel"),
+          hint: t("memorySearch.noneHint"),
+        }}
         note={status ? <p className="text-xs text-ui-soft">{status}</p> : null}
       />
 
@@ -167,12 +171,16 @@ function MemorySearchSettings() {
         }}
       >
         <AlertPanel
-          title={pending ? `Switch to ${pending.name}?` : "Switch model?"}
-          description="Memories are indexed again in the background. Until that finishes, characters recall by keywords. Switching back is instant."
+          title={
+            pending
+              ? t("memorySearch.switchTitle", { name: pending.name })
+              : t("memorySearch.switchTitleFallback")
+          }
+          description={t("memorySearch.switchDescription")}
           agentConfirm={
             pending
-              ? `Switches memory search to ${pending.name} and re-indexes passages`
-              : "Switches memory search model"
+              ? t("memorySearch.switchConfirm", { name: pending.name })
+              : t("memorySearch.switchConfirmFallback")
           }
           onConfirm={() => {
             if (pending) void select(pending.ref);
@@ -184,7 +192,8 @@ function MemorySearchSettings() {
   );
 }
 
-function PictureSettings() {
+function PictureRow() {
+  const t = useTranslations("settingsPages.models");
   const { data, error, select } = usePictureModels();
   const providerLabel = useProviderLabel();
   const options = data?.options ?? [];
@@ -192,90 +201,84 @@ function PictureSettings() {
   const note = !data
     ? undefined
     : !data.current && data.configured
-      ? "None picked, so nobody can send a picture."
+      ? t("pictures.nonePicked")
       : !data.current
-        ? "No model here can look at pictures, so none can be sent. Add a key for a provider whose models do."
+        ? t("pictures.noneCapable")
         : current && !current.available
-          ? `Add a ${providerLabel(current.provider)} key under Providers to use this.`
+          ? t("missingKey", { provider: providerLabel(current.provider) })
           : undefined;
 
   return (
-    <RoleField
-      title="Picture model"
-      description="Describes each picture you send. Characters only ever read its description."
+    <RoleRow
+      title={t("pictures.title")}
+      model={t("pictures.modelLabel")}
+      description={t("pictures.description")}
       options={options}
       current={data?.current}
       loading={!data}
       error={error}
       onSelect={(ref) => void select(ref)}
-      none={{ label: "None", hint: "Nobody can send pictures" }}
+      none={{
+        label: t("pictures.noneLabel"),
+        hint: t("pictures.noneHint"),
+      }}
       note={note ? <p className="text-xs text-ui-soft">{note}</p> : null}
     />
   );
 }
 
 export function ModelSettings() {
+  const t = useTranslations("settingsPages.models");
   const { enabled, data, error } = useModels();
   const { world } = useSources();
   const console = world?.console?.agent;
-  const current = data?.models.find((model) => model.ref === data.current);
+  // With no provider there is nothing to pick, so only the way to add one shows.
+  const { phase } = useProviderRows();
 
   return (
-    <SettingsPage
-      title="Models"
-      description="Models for your characters and provider API keys."
-    >
+    <SettingsPage title={t("title")}>
       {!enabled ? (
         <>
-          <Unavailable
-            requires={["models"]}
-            title="Model settings need a live Gateway"
-          />
+          <Unavailable requires={["models"]} title={t("unavailableTitle")} />
           <ConfigFiles />
         </>
       ) : (
         <>
-          <SettingsSection
-            title="Chat model"
-            description="Powers character speech, actions, and thoughts. You can override this per character in their details."
-          >
-            {error && !data ? (
-              <Callout tone="danger">{error.message}</Callout>
-            ) : null}
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-bold text-ui-ink">Model</span>
-                <ModelPicker label="Chat model" className="max-w-md" />
-              </div>
-              {current && current.thinkingLevels.length >= 2 ? (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-sm font-bold text-ui-ink">
-                    Reasoning
-                  </span>
-                  <ThinkingPicker label="Reasoning" className="max-w-md" />
-                </div>
-              ) : null}
-            </div>
-          </SettingsSection>
-
-          {console ? <SystemAgentModel agentId={console} /> : null}
-
-          <SettingsSection
-            title="Background models"
-            description="Optional helper models that reduce unnecessary replies, improve memory recall and let you send pictures."
-          >
-            <div className="flex flex-col gap-5">
-              <DecisionSettings />
-              <MemorySearchSettings />
-              <PictureSettings />
-            </div>
-          </SettingsSection>
-
-          <VoiceModelSettings />
-
           <ProviderSettings />
 
-          <ConfigFiles />
+          {phase === "ready" ? (
+            <>
+              <SettingsSection title={t("mainSectionTitle")}>
+                {error && !data ? (
+                  <Callout tone="danger">{error.message}</Callout>
+                ) : null}
+                <SettingsGroup>
+                  <ModelRow
+                    title={t("characters.title")}
+                    description={t("characters.description")}
+                  >
+                    <ModelPicker label={t("characters.chatModelLabel")} />
+                    <ThinkingPicker label={t("characters.reasoningLabel")} />
+                  </ModelRow>
+                  {console ? <ConsoleRow agentId={console} /> : null}
+                </SettingsGroup>
+              </SettingsSection>
+
+              <SettingsSection
+                title={t("helpers.title")}
+                description={t("helpers.description")}
+              >
+                <SettingsGroup>
+                  <DecisionRow />
+                  <MemorySearchRow />
+                  <PictureRow />
+                  <VoiceModelRows />
+                </SettingsGroup>
+              </SettingsSection>
+            </>
+          ) : null}
+
+          {phase === "loading" ? null : <ConfigFiles />}
         </>
       )}
     </SettingsPage>

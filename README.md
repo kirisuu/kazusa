@@ -150,9 +150,10 @@ found:
 ### Bring your own key, or run it locally
 
 Kazusa works with 30 model providers (OpenRP, OpenRouter, Anthropic, OpenAI,
-DeepSeek and more), or a model on your own machine with Ollama or LM Studio. It
-runs on [NakedClaw](https://github.com/f1yingbanana/nakedclaw), a trimmed-down
-fork of OpenClaw.
+DeepSeek and more), a model on your own machine with Ollama or LM Studio, or any
+OpenAI-compatible server you point it at. It runs on
+[NakedClaw](https://github.com/f1yingbanana/nakedclaw), a trimmed-down fork of
+OpenClaw.
 
 ## Does it work?
 
@@ -201,12 +202,12 @@ It installs everything and opens a setup guide at http://localhost:3000:
 3. Pick who you play. You can switch to anyone at any time.
 4. Connect a model provider: an [OpenRP](https://openrp.ai) or
    [OpenRouter](https://openrouter.ai/keys) key (Gemma 4 31B by default). Or
-   skip, and connect any other provider in Settings, including Ollama or LM
-   Studio on your own machine.
+   skip, and connect any other provider in Settings, including Ollama, LM Studio
+   or your own OpenAI-compatible server.
 
 Voices are optional. Run speech.cpp with Irodori on your own machine and add it
-under Providers in Settings > Models (or add an ElevenLabs key there), then pick
-it as the voice model on the same page. Each character's voice is set on their
+with Add provider in Settings > Models (or add an ElevenLabs key there), then
+pick it under Voice on the same page. Each character's voice is set on their
 Voice tab.
 
 Your world lives in `apps/kazusa/world/`. Kazusa saves it every time you stop
@@ -253,6 +254,9 @@ small settings, and scenes that expose an unnatural reaction are as useful as
 code. [Open an issue](https://github.com/f1yingbanana/kazusa/issues) with what
 happened and what you expected. Reports of anyone acting out of character are
 especially welcome, so they can get fixed.
+
+To send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). You'll be asked to
+sign a short [contributor agreement](CLA.md) on your first pull request.
 
 Please star the repository to follow development, and
 [join the Discord](https://discord.gg/wbNyB85V4X) for discussions. Questions on

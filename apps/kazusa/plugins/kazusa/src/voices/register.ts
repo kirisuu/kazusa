@@ -106,6 +106,7 @@ const LINE_SEED = 1;
 const SERVER_READ_MS = 15_000;
 const VOICE_LIST_MS = 10 * 60_000;
 const SYNTHESIS_MS = 60_000;
+const TRANSLATION_MS = 60_000;
 
 const TOOL_PARAMS = z.object({
   action: z.enum(["show", "search", "describe", "pick", "style", "remove"]),
@@ -268,6 +269,46 @@ export function followLines(
 }
 
 /**
+ * A line put into another language; the line itself when the model says
+ * nothing. A failed call throws, so that line can be translated again later.
+ */
+export async function translateLine(
+  complete: OpenClawPluginApi["runtime"]["llm"]["complete"],
+  request: {
+    readonly line: string;
+    readonly model?: string;
+    readonly systemPrompt: string;
+  },
+): Promise<string> {
+  try {
+    const result = await complete({
+      ...(request.model ? { model: request.model } : {}),
+      systemPrompt: request.systemPrompt,
+      messages: [{ role: "user", content: request.line }],
+      purpose: "Translate a character's line before it is spoken",
+      maxTokens: 1_000,
+      // Without this, OpenClaw may load every plugin again for one line.
+      execution: {
+        mode: "isolated-agent-runtime",
+        timeoutMs: TRANSLATION_MS,
+      },
+    });
+    return result.text.trim() || request.line;
+  } catch (error) {
+    // This mode throws on an empty reply. Its code covers failed calls too, so
+    // only the message tells them apart.
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "LLM_COMPLETION_OUTPUT_REJECTED" &&
+      error.message.includes("empty output")
+    )
+      return request.line;
+    throw error;
+  }
+}
+
+/**
  * Characters' voices, heard in the scenes whoever plays watches, through
  * OpenClaw's speech providers: a hosted one with the key from Providers, or
  * speech.cpp, reached as OpenAI's speech API at its address. Kazusa starts no
@@ -325,11 +366,27 @@ export function registerVoices(
   const liveModels = keptFor<ListedSpeechModel[]>(VOICE_LIST_MS);
   const voiceLists = keptFor<VoiceOption[]>(VOICE_LIST_MS);
 
-  const hostedModels = async (): Promise<VoiceModel[]> =>
+  // OpenClaw loads its provider plugins anew on every lookup, on the main
+  // thread. A visitor's page and every voiced line ask who can speak, so the
+  // answer is kept: what a provider offers only changes with the plugins.
+  const providers = new Map<
+    string,
+    { at: number; provider: ReturnType<typeof getSpeechProvider> }
+  >();
+  const speechProvider = (id: string, fresh = false) => {
+    const known = providers.get(id);
+    if (!fresh && known && Date.now() - known.at < VOICE_LIST_MS)
+      return known.provider;
+    const provider = getSpeechProvider(id, currentConfig(api));
+    providers.set(id, { at: Date.now(), provider });
+    return provider;
+  };
+
+  const hostedModels = async (fresh = false): Promise<VoiceModel[]> =>
     (
       await Promise.all(
         HOSTED.map(async (id): Promise<VoiceModel[]> => {
-          const provider = getSpeechProvider(id, currentConfig(api));
+          const provider = speechProvider(id, fresh);
           if (!provider) return [];
           const available = providerKeyConfigured(api, id);
           const key = await keyFor(id);
@@ -419,7 +476,10 @@ export function registerVoices(
 
   const allModels = async (fresh = false) => {
     const local = await speechModels(fresh);
-    return { ...local, models: [...local.models, ...(await hostedModels())] };
+    return {
+      ...local,
+      models: [...local.models, ...(await hostedModels(fresh))],
+    };
   };
 
   const pickedRef = async (): Promise<string | undefined> => {
@@ -544,7 +604,7 @@ export function registerVoices(
     ).catch(() => []);
     return voices.length > 0
       ? voices
-      : (getSpeechProvider(provider)?.voices ?? []).map((id) => ({
+      : (speechProvider(provider)?.voices ?? []).map((id) => ({
           id,
           name: id,
         }));
@@ -553,16 +613,13 @@ export function registerVoices(
   /** A line in `language`, by the translation model, else the world's. */
   const translate = async (line: string, language: string) => {
     const { translation, model } = await deps.selection.read();
-    const result = await api.runtime.llm.complete({
-      ...((translation ?? model) ? { model: translation ?? model } : {}),
+    return await translateLine((call) => api.runtime.llm.complete(call), {
+      line,
+      model: translation ?? model,
       systemPrompt: text("voice-translation#prompt", {
         language: LANGUAGES.of(language) ?? language,
       }),
-      messages: [{ role: "user", content: line }],
-      purpose: "Translate a character's line before it is spoken",
-      maxTokens: 1_000,
     });
-    return result.text.trim() || line;
   };
 
   const synthesize = async (
@@ -798,7 +855,7 @@ export function registerVoices(
       if (authProfileKeys.read(SPEECH_CPP) === undefined)
         return "speech.cpp isn't connected. Connect it under Providers.";
     } else if (entry && !providerKeyConfigured(api, provider))
-      return `Add a ${entry.label} key under Providers to hear it.`;
+      return `Add a key for ${entry.label} under Providers to hear it.`;
     return `${picked} isn't offered any more. Pick another voice model.`;
   };
 
