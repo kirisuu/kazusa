@@ -777,27 +777,47 @@ export class Perception {
     return true;
   }
 
+  /** Whether they have nothing to do now: no activity, or its time is up. */
+  async needsActivity(agentId: string): Promise<boolean> {
+    const task = await this.taskStore.lookup(agentId);
+    return (
+      !task ||
+      !(
+        Number.isFinite(Date.parse(task.endAt)) &&
+        Date.parse(task.endAt) > this.deps.clock.time()
+      )
+    );
+  }
+
   /**
    * The last run of theirs ended on text and called no tool: nothing they
-   * wrote reached anyone. If they have no activity either, nothing happened
-   * in that turn, so tell them so in a fresh turn instead of waiting for a
-   * check-in. False when they have an activity under way.
+   * wrote reached anyone. With no activity that means nothing happened in the
+   * turn, so tell them so in a fresh turn instead of waiting for a check-in.
+   * With an activity under way it is still worth saying when they meant to
+   * speak or text (`about`): that reply never went out. False when there is
+   * nothing to say.
    */
-  async noticeNoToolCall(agentId: string): Promise<boolean> {
+  async noticeNoToolCall(
+    agentId: string,
+    about: { readonly speak?: boolean; readonly message?: boolean } = {},
+  ): Promise<boolean> {
+    const needs = await this.needsActivity(agentId);
+    if (!needs && !about.speak && !about.message) return false;
     const now = this.deps.clock.time();
-    const task = await this.taskStore.lookup(agentId);
-    if (
-      task &&
-      Number.isFinite(Date.parse(task.endAt)) &&
-      Date.parse(task.endAt) > now
-    )
-      return false;
+    const oneWay = Boolean(about.speak) !== Boolean(about.message);
+    const section = oneWay
+      ? about.speak
+        ? "no-tool-call-speak"
+        : "no-tool-call-message"
+      : "no-tool-call";
     const stimulus: Stimulus = {
       id: `no-tool-call:${agentId}:${now}`,
       sessionKey: `agent:${agentId}:tasks`,
       sender: "kazusa:taskman",
-      text: this.text("kazusa-deliveries#no-tool-call", {}, { agentId }),
+      text: this.text(`kazusa-deliveries#${section}`, {}, { agentId }),
       idle: true,
+      // Against an activity under way (`resume`): the notice still stands.
+      ...(needs ? {} : { resume: true }),
       timestamp: now,
     };
     await this.receive(agentId, stimulus);
@@ -946,11 +966,18 @@ export class Perception {
     this.notifyBrainState(agentId, "thinking", queued);
   }
 
-  async ended(agentId: string, runId: string, stopped: boolean): Promise<void> {
+  /** What `ended` cleared: the guidance skills the run had been given. */
+  async ended(
+    agentId: string,
+    runId: string,
+    stopped: boolean,
+  ): Promise<readonly string[]> {
     let queued = 0;
     let changed = false;
+    let guidance: readonly string[] = [];
     await this.change(agentId, (state) => {
       if (state.brainRun === runId || state.brainRun === "external") {
+        guidance = state.guidance ?? [];
         delete state.brainRun;
         delete state.brainContext;
         delete state.guidance;
@@ -987,6 +1014,7 @@ export class Perception {
     if (changed) {
       this.notifyBrainState(agentId, "idle", queued);
     }
+    return guidance;
   }
 
   /** Let attention see, and cut off, what the character is saying. */

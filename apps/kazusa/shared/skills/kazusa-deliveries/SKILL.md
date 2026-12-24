@@ -47,6 +47,16 @@ You have no scheduled activity right now and should pick something to do.
 Your last turn ended without a tool call, so nothing you wrote reached anyone
 and nothing happened. Use a valid tool call for what you mean to do now.
 
+## no-tool-call-message
+
+Your last reply was written as text, not a tool call, so nothing was sent. Send
+what you meant to say to the chat with `send_message` now.
+
+## no-tool-call-speak
+
+Your last reply was written as text, not a tool call, so nobody heard it. Say
+what you meant with `speak` now.
+
 ## with-you
 
 Talked with since then: {people}.

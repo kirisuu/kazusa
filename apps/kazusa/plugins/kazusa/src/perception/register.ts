@@ -40,6 +40,7 @@ import {
 import { readVisibleSessionTranscriptMessageEntries } from "openclaw/plugin-sdk/session-transcript-runtime";
 import { inlineKeyId, type AuthStoreView } from "../providers/pause.ts";
 import { requestContinuation, takeContinuation } from "./continue.ts";
+import { endedSilently } from "../taskman/notes.ts";
 import {
   contextSettings,
   contextSettingsBase,
@@ -436,6 +437,35 @@ export function registerPerception(
     return typeof text === "string" ? text : undefined;
   };
 
+  /**
+   * Whether the reply that just ended said nothing beyond `NO_REPLY`: a
+   * deliberate silence rather than a reply written out without a tool call.
+   */
+  const replyWasSilence = async (agentId: string): Promise<boolean> => {
+    try {
+      const sessionKey = `agent:${agentId}:brain`;
+      const sessionId = (
+        await api.runtime.agent.session.getSessionEntryAsync({
+          agentId,
+          sessionKey,
+        })
+      )?.sessionId?.trim();
+      if (!sessionId) return true;
+      const rows = await readVisibleSessionTranscriptMessageEntries({
+        agentId,
+        sessionKey,
+        sessionId,
+      });
+      const last = rows.findLast(({ message }) => message.role === "assistant");
+      return !last || endedSilently([last.message]);
+    } catch (err: unknown) {
+      api.logger.warn(
+        `Perception: could not read the last reply: ${String(err)}`,
+      );
+      return true;
+    }
+  };
+
   // `finishing` can carry a run's error ahead of its final event.
   const runErrors = new Map<
     string,
@@ -481,8 +511,9 @@ export function registerPerception(
         // Read before its end disposes the run.
         const toolCalls = runToolCalls(event.runId);
         endBrainRun(event.runId);
+        let guidance: readonly string[] = [];
         try {
-          await perception.ended(
+          guidance = await perception.ended(
             owner.agentId,
             event.runId,
             data.data.phase === "error" ||
@@ -548,13 +579,27 @@ export function registerPerception(
         // A turn that called no tool and left them with no activity did
         // nothing in the world, so nothing they wrote reached anyone: say so
         // in a fresh turn now rather than wait for the supervisor or a chat.
+        // A reply meant for a chat or in person is told the same when it was
+        // written out instead of sent, unless they chose to say nothing
+        // (`NO_REPLY`).
         if (!failed && !stoppedOnPurpose && !note) {
           if (toolCalls > 0) noToolCallNudges.delete(owner.agentId);
           else if (!isSystemAgent(owner.agentId)) {
             const tries = noToolCallNudges.get(owner.agentId) ?? 0;
             if (tries < MAX_NO_TOOL_CALL_NUDGES) {
               try {
-                if (await perception.noticeNoToolCall(owner.agentId))
+                const about = {
+                  speak: guidance.includes("speak-guidance"),
+                  message: guidance.includes("send-message-guidance"),
+                };
+                const deliberate =
+                  (about.speak || about.message) &&
+                  !(await perception.needsActivity(owner.agentId)) &&
+                  (await replyWasSilence(owner.agentId));
+                if (
+                  !deliberate &&
+                  (await perception.noticeNoToolCall(owner.agentId, about))
+                )
                   noToolCallNudges.set(owner.agentId, tries + 1);
               } catch (err: unknown) {
                 api.logger.warn(

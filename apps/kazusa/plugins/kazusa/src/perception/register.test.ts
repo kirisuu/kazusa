@@ -16,6 +16,16 @@ vi.mock("openclaw/plugin-sdk/provider-auth", () => ({
     Object.keys(store.usageStats).filter((id) => id.startsWith(`${provider}:`)),
 }));
 
+const transcript = vi.hoisted(() => ({
+  rows: [] as {
+    readonly entryId: string;
+    readonly message: Record<string, unknown>;
+  }[],
+}));
+vi.mock("openclaw/plugin-sdk/session-transcript-runtime", () => ({
+  readVisibleSessionTranscriptMessageEntries: async () => transcript.rows,
+}));
+
 const NOW = Date.parse("2026-10-24T12:00:00Z");
 
 function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
@@ -75,6 +85,9 @@ function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
       agent: {
         session: {
           patchSessionEntry: vi.fn(async () => ({ sessionId: "ledger-1" })),
+          getSessionEntryAsync: vi.fn(async () => ({
+            sessionId: "ledger-1",
+          })),
         },
         resolveAgentWorkspaceDir: vi.fn(() => "/mock/workspace/alice"),
         resolveAgentTimeoutMs: vi.fn(() => 60000),
@@ -139,6 +152,7 @@ function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetStateCaches();
+  transcript.rows = [];
 });
 
 describe("Perception host integration", () => {
@@ -431,6 +445,89 @@ describe("Perception host integration", () => {
     await run("start", "quiet-3");
     await run("end", "quiet-3");
     expect(h.dispatchBrain).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a character whose chat reply was text, but not one who stayed silent", async () => {
+    const busy = () => {
+      const h = setup();
+      h.stores.get("tasks")?.set("alice", {
+        id: "task-1",
+        type: "studying",
+        description: "Homework",
+        startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+        endAt: new Date(NOW + 20 * 60_000).toISOString(),
+        duration: 30,
+      });
+      return h;
+    };
+    const lifecycle = async (
+      h: ReturnType<typeof setup>,
+      phase: "start" | "end",
+      runId: string,
+    ) => {
+      const eventHandler = h.subscription.mock.calls[0][0];
+      await eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+    };
+    const runOf = (
+      h: ReturnType<typeof setup>,
+    ): { readonly replyOptions?: { readonly runId?: string } } =>
+      h.dispatchBrain.mock.calls[0][0] as {
+        readonly replyOptions?: { readonly runId?: string };
+      };
+
+    // A reply written out as text, never sent.
+    const written = busy();
+    transcript.rows = [
+      {
+        entryId: "a1",
+        message: { role: "assistant", content: "Hey, I am coming!" },
+      },
+    ];
+    await written.dispatch("Your coming?");
+    const writtenRun = runOf(written).replyOptions?.runId;
+    written.dispatchBrain.mockClear();
+    await lifecycle(written, "start", writtenRun!);
+    await lifecycle(written, "end", writtenRun!);
+    expect(written.dispatchBrain).toHaveBeenCalledTimes(1);
+    const body = (
+      written.dispatchBrain.mock.calls[0][0] as { ctx?: { Body?: string } }
+    ).ctx?.Body;
+    expect(body).toContain("nothing was sent");
+    expect(body).toContain("send_message");
+  });
+
+  it("leaves a character who chose to stay silent on NO_REPLY", async () => {
+    const h = setup();
+    h.stores.get("tasks")?.set("alice", {
+      id: "task-1",
+      type: "studying",
+      description: "Homework",
+      startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+      endAt: new Date(NOW + 20 * 60_000).toISOString(),
+      duration: 30,
+    });
+    transcript.rows = [
+      { entryId: "a2", message: { role: "assistant", content: "NO_REPLY" } },
+    ];
+    await h.dispatch("Your coming?");
+    const runId = (
+      h.dispatchBrain.mock.calls[0][0] as {
+        readonly replyOptions?: { readonly runId?: string };
+      }
+    ).replyOptions?.runId;
+    h.dispatchBrain.mockClear();
+    const eventHandler = h.subscription.mock.calls[0][0];
+    for (const phase of ["start", "end"] as const)
+      await eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+    expect(h.dispatchBrain).not.toHaveBeenCalled();
   });
 
   it("rejects writes from a disposed plugin generation", async () => {
