@@ -18,7 +18,6 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useClockActions } from "@/hooks/use-clock";
 import { useObservedMessages } from "@/hooks/use-observed-chats";
@@ -53,7 +52,7 @@ import { useSceneBehind } from "@/lib/live/scene-state";
 import { useSceneFullscreen } from "@/hooks/use-scene-fullscreen";
 import { useSceneReplay } from "@/hooks/use-scene-replay";
 import { Backlog } from "./scene/backlog";
-import { FullscreenControls } from "./scene/fullscreen-controls";
+import { FullscreenControls, READING_HINT } from "./scene/fullscreen-controls";
 import { SceneView } from "./scene/scene-view";
 
 /** The dialogue panel and the transcript's reply box: one morphs into the other. */
@@ -115,7 +114,6 @@ function useTalkStage(
   members: readonly string[],
   watched = false,
 ) {
-  const t = useTranslations("world");
   const rendering = useTalkRendering(chat);
   const scene = rendering.as === "scene";
   const canLive = rendering.canScene && !chat.draft && !chat.ended;
@@ -182,9 +180,9 @@ function useTalkStage(
         <Reveal shown={live} className="-me-1 data-shown:me-1">
           {clock.enabled ? (
             <IconButton
-              label={t("talk.readingMode")}
+              label="Reading mode"
               size="md"
-              title={t("scene.readingHint")}
+              title={READING_HINT}
               aria-pressed={reading.on}
               className={cx(reading.on && "bg-ui-tint text-ui-ink")}
               onClick={(event) => {
@@ -196,11 +194,7 @@ function useTalkStage(
               <BookOpenIcon aria-hidden />
             </IconButton>
           ) : null}
-          <IconButton
-            label={t("talk.fullscreen")}
-            size="md"
-            onClick={fullscreen.enter}
-          >
+          <IconButton label="Full screen" size="md" onClick={fullscreen.enter}>
             <Maximize2Icon aria-hidden />
           </IconButton>
         </Reveal>
@@ -208,7 +202,7 @@ function useTalkStage(
       {canReplay && (chat.ended === true || replay.on) ? (
         <Reveal shown={scene} className="-me-1 data-shown:me-1">
           <IconButton
-            label={replay.on ? t("talk.stopReplay") : t("talk.replay")}
+            label={replay.on ? "Stop the replay" : "Replay"}
             size="md"
             aria-pressed={replay.on}
             className={cx(replay.on && "bg-ui-tint text-ui-ink")}
@@ -218,7 +212,7 @@ function useTalkStage(
           </IconButton>
           {replay.on && !canLive ? (
             <IconButton
-              label={t("talk.fullscreen")}
+              label="Full screen"
               size="md"
               onClick={fullscreen.enter}
             >
@@ -229,20 +223,20 @@ function useTalkStage(
       ) : null}
       {rendering.canScene ? (
         <Segmented<ChatRendering>
-          aria-label={t("talk.showAs")}
+          aria-label="Show as"
           value={rendering.as}
           onValueChange={(next) => next && rendering.setAs(next)}
         >
           <SegmentedItem
             value="scene"
-            aria-label={t("talk.modeScene")}
+            aria-label="Scene"
             className="px-2.5 max-sm:px-2 [&_svg]:size-4"
           >
             <ImageIcon aria-hidden />
           </SegmentedItem>
           <SegmentedItem
             value="list"
-            aria-label={t("talk.modeTranscript")}
+            aria-label="Transcript"
             className="px-2.5 max-sm:px-2 [&_svg]:size-4"
           >
             <ListIcon aria-hidden />
@@ -309,9 +303,8 @@ function StageBox({
 }
 
 export function BackToMap({ onBack }: { onBack: () => void }) {
-  const t = useTranslations("world.talk");
   return (
-    <IconButton label={t("backToMap")} className="-ms-2" onClick={onBack}>
+    <IconButton label="Back to the map" className="-ms-2" onClick={onBack}>
       <ChevronLeftIcon aria-hidden />
     </IconButton>
   );
@@ -327,7 +320,6 @@ export function OwnTalk({
   onSent: (chat: Chat) => void;
   onBack: () => void;
 }) {
-  const t = useTranslations("world.talk");
   const selfOf = useSelfIn();
   const self = selfOf(chat);
   const members = chat.members.filter((id) => id !== self);
@@ -340,7 +332,7 @@ export function OwnTalk({
       onSent,
       beforeSend: stage.reading.beforeSend,
       onFailed: stage.scene
-        ? { label: t("showFailed"), run: stage.openBacklog }
+        ? { label: "Show", run: stage.openBacklog }
         : undefined,
     },
   );
@@ -429,11 +421,10 @@ export function OwnTalk({
 
 /** The scene panel's foot while a talk that has ended is played again. */
 function ReplayNote() {
-  const t = useTranslations("world.talk");
   return (
     <footer className="flex shrink-0 items-center gap-1.5 px-5 pb-2.5 text-xs font-semibold text-ui-soft">
       <PlayIcon aria-hidden className="size-3.5 shrink-0" />
-      <span>{t("replayingNote")}</span>
+      <span>Replaying. Click for the next line.</span>
     </footer>
   );
 }
@@ -446,7 +437,6 @@ export function WatchedTalk({
   chat: ChatInfo;
   onBack: () => void;
 }) {
-  const t = useTranslations("world.talk");
   const { player } = useSources();
   const stage = useTalkStage(chat, chat.members, true);
   const messages = useObservedMessages(chat.id);
@@ -474,7 +464,7 @@ export function WatchedTalk({
 
   return (
     <section
-      aria-label={t("observingLabel", { name: chat.name })}
+      aria-label={`${chat.name}, observing`}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <ConversationHeader

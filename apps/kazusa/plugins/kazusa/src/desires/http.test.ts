@@ -34,9 +34,7 @@ function setup() {
   const desires = {
     config,
     store: {
-      entries: vi.fn(async () =>
-        [...records].map(([key, value]) => ({ key, value })),
-      ),
+      lookup: vi.fn(async (id: string) => records.get(id)),
     },
     onChange: (listener: (agentId: string, record: DesireRecord) => void) => {
       listeners.add(listener);

@@ -1,10 +1,15 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { TextButton } from "./button";
 import { cx } from "./cx";
 import { Drawer, DrawerPanel } from "./drawer";
-import { useUiLabels } from "./labels";
 import {
   Menu,
   MenuContent,
@@ -57,7 +62,6 @@ export function ContextMenu({
   innerClassName?: string;
   children?: ReactNode;
 }) {
-  const labels = useUiLabels();
   const touch = useCoarsePointer();
   const [current, setCurrent] = useState<ContextMenuTarget>();
   const [sheet, setSheet] = useState(false);
@@ -182,10 +186,7 @@ export function ContextMenu({
         >
           {children}
         </MenuContextTrigger>
-        <MenuContent
-          compact
-          aria-label={current?.title || label || labels.actions}
-        >
+        <MenuContent compact aria-label={current?.title || label || "Actions"}>
           {items.map((action, at) => (
             <Fragment key={action.key}>
               {at > 0 && (action.group ?? 0) !== (items[at - 1].group ?? 0) ? (
@@ -206,8 +207,8 @@ export function ContextMenu({
 
       <Drawer open={sheet} onOpenChange={setSheet} side="bottom">
         <DrawerPanel
-          title={current?.title || labels.actions}
-          handle={labels.close}
+          title={current?.title || "Actions"}
+          handle="Close"
           heading
           fit
         >

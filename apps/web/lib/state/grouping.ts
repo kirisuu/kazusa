@@ -35,7 +35,6 @@ export const nearestGroup = (character: CharacterSummary): string =>
 export function groupByNearest(
   characters: readonly CharacterSummary[],
   nameOf: (id: string) => string,
-  noGroupLabel: string,
 ): Group[] {
   const groups = new Map<string, CharacterSummary[]>();
   for (const character of characters) {
@@ -45,7 +44,7 @@ export function groupByNearest(
   return [...groups.entries()]
     .map(([key, members]) => ({
       key,
-      label: key === NO_GROUP ? noGroupLabel : nameOf(key),
+      label: key === NO_GROUP ? "No group" : nameOf(key),
       members: sorted(members),
     }))
     .sort((a, b) =>
@@ -79,13 +78,13 @@ export function groupByLetter(
 
 /** Where a character's mind is, busiest first; each has one (`statusOf`). */
 export const STATUSES = [
-  "thinking",
-  "composing",
-  "waiting",
-  "idle",
-  "offstage",
+  { key: "thinking", label: "Thinking" },
+  { key: "composing", label: "Composing" },
+  { key: "waiting", label: "Waiting" },
+  { key: "idle", label: "Idle" },
+  { key: "offstage", label: "Offstage" },
 ] as const;
-export type Status = (typeof STATUSES)[number];
+export type Status = (typeof STATUSES)[number]["key"];
 
 /**
  * One status per character, so the counts add up to the cast: someone thinking
@@ -105,24 +104,15 @@ export function statusOf(status: CharacterStatus | undefined): Status {
 export function groupByStatus(
   characters: readonly CharacterSummary[],
   statusFor: (id: string) => CharacterStatus | undefined,
-  labelOf: (status: Status) => string,
 ): Group[] {
   const groups = new Map<Status, CharacterSummary[]>();
   for (const character of characters) {
     const key = statusOf(statusFor(character.id));
     groups.set(key, [...(groups.get(key) ?? []), character]);
   }
-  return STATUSES.flatMap((key) => {
+  return STATUSES.flatMap(({ key, label }) => {
     const members = groups.get(key);
-    return members
-      ? [
-          {
-            key,
-            label: labelOf(key),
-            members: sorted(members),
-          },
-        ]
-      : [];
+    return members ? [{ key, label, members: sorted(members) }] : [];
   });
 }
 
@@ -139,7 +129,6 @@ export function groupByActivity(
   statusFor: (id: string) => CharacterStatus | undefined,
   order: readonly string[],
   labelOf: (category: string) => string,
-  labels: { readonly offstage: string; readonly none: string },
 ): Group[] {
   const groups = new Map<string, CharacterSummary[]>();
   for (const character of characters) {
@@ -161,9 +150,9 @@ export function groupByActivity(
       key,
       label:
         key === OFFSTAGE
-          ? labels.offstage
+          ? "Offstage"
           : key === NO_TASK
-            ? labels.none
+            ? "Nothing in particular"
             : labelOf(key),
       members: sorted(members),
     }))

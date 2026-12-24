@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useBridges } from "@/hooks/use-bridges";
 import { useCharacters } from "@/hooks/use-characters";
@@ -35,19 +34,25 @@ import { ListRow } from "@/ui/list";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Note } from "@/ui/note";
 import { CharacterAvatar } from "../characters/character-avatar";
-import { usePresence } from "../characters/presence";
+import { usePresence, PRESENCE_TEXT } from "../characters/presence";
 import { chatIcon, useChatTitle } from "../entities/chat-meta";
 import {
   AddPeople,
+  aloneCopy,
   DiscordChannel,
   JoinGroup,
   LeaveChat,
   OpenToJoin,
   RemoveMember,
   RenameTitle,
-  useAloneCopy,
 } from "./chat-controls";
 import { conversationParsers } from "./open";
+
+const TYPE_LABEL = {
+  direct: "Direct message",
+  group: "Group chat",
+  huddle: "In person",
+} as const;
 
 const TITLE = "text-[1.0625rem] leading-tight font-extrabold text-balance";
 
@@ -63,7 +68,6 @@ export function ChatDetail({
   id: string;
   onClose?: () => void;
 }) {
-  const t = useTranslations("chats.detail");
   const [query, setParams] = useQueryStates(conversationParsers);
   const [, select] = useSelection();
   const { byId } = useCharacters();
@@ -105,24 +109,22 @@ export function ChatDetail({
 
   const names = members.map((m) => byId.get(m)?.name ?? m);
   const meta = [
-    t(`type.${type}`),
+    TYPE_LABEL[type],
     draft
-      ? t("meta.startsOnSend")
+      ? "starts when you send a message"
       : !mine
         ? ended
-          ? t("meta.ended")
-          : t("meta.watching")
+          ? "ended"
+          : "you're watching"
         : type !== "direct"
           ? names.length === 0
-            ? t("meta.justYou")
-            : names.length <= 2
-              ? t("meta.youAndNames", { names: listNames(names) })
-              : t("meta.youAndOthers", { count: names.length })
+            ? "just you"
+            : `you and ${names.length <= 2 ? listNames(names) : `${names.length} others`}`
           : null,
   ]
     .filter(Boolean)
     .join(" · ");
-  const alone = useAloneCopy({ type }, canAdd);
+  const alone = aloneCopy({ type }, canAdd);
 
   return (
     <Detail label={title}>
@@ -154,9 +156,9 @@ export function ChatDetail({
       />
 
       {!readable ? (
-        <Note inset="panel">{t("unavailable")}</Note>
+        <Note inset="panel">{"Reading this chat isn't available."}</Note>
       ) : canJoin || !isOpen || (own && canLeave) ? (
-        <DetailActions label={t("actionsLabel", { title })}>
+        <DetailActions label={`Actions for ${title}`}>
           {canJoin ? <JoinGroup id={id} title={title} /> : null}
           {!isOpen ? (
             <Button
@@ -182,11 +184,11 @@ export function ChatDetail({
             >
               {huddle
                 ? mine
-                  ? t("open.joinTalk")
-                  : t("open.listenIn")
+                  ? "Join the talk"
+                  : "Listen in"
                 : mine
-                  ? t("open.openChat")
-                  : t("open.readAlong")}
+                  ? "Open chat"
+                  : "Read along"}
             </Button>
           ) : null}
           {own && canLeave ? (
@@ -195,8 +197,8 @@ export function ChatDetail({
                 <MenuTrigger
                   render={
                     <IconButton
-                      label={t("moreLabel", { title })}
-                      title={t("more")}
+                      label={`More for ${title}`}
+                      title="More"
                       tone="soft"
                       size="md"
                     />
@@ -210,7 +212,7 @@ export function ChatDetail({
                     icon={<LogOutIcon aria-hidden />}
                     onSelect={() => setLeaving(true)}
                   >
-                    {t("leave")}
+                    Leave
                   </MenuItem>
                 </MenuContent>
               </Menu>
@@ -228,7 +230,7 @@ export function ChatDetail({
 
       {type !== "direct" ? (
         <DetailSection
-          title={t("characters")}
+          title="Characters"
           meta={members.length || undefined}
           action={
             own && canAdd ? (
@@ -237,8 +239,8 @@ export function ChatDetail({
           }
         >
           {members.length === 0 && !draft ? (
-            <EmptySeats slim title={mine ? alone.title : t("empty.title")}>
-              {mine ? alone.body : t("empty.body")}
+            <EmptySeats slim title={mine ? alone.title : "No one's here"}>
+              {mine ? alone.body : "Everyone has left."}
             </EmptySeats>
           ) : (
             <ul className="-mx-2 flex flex-col">
@@ -260,7 +262,7 @@ export function ChatDetail({
                       ) : (
                         <ListRow
                           onClick={() => {}}
-                          title={m.startsWith("guest:") ? t("guest") : m}
+                          title={m.startsWith("guest:") ? "Guest" : m}
                         />
                       )}
                     </div>
@@ -283,16 +285,16 @@ export function ChatDetail({
         <Folds>
           <Fold
             value="sharing"
-            title={t("sharing.title")}
+            title="Sharing"
             summary={
               [
-                joinable ? t("sharing.openToJoin") : null,
+                joinable ? "Open to join" : null,
                 bridges.data?.links.some((l) => l.chatId === id)
-                  ? t("sharing.onDiscord")
+                  ? "On Discord"
                   : null,
               ]
                 .filter(Boolean)
-                .join(" · ") || t("sharing.private")
+                .join(" · ") || "Private"
             }
           >
             <div className="flex flex-col gap-2">
@@ -316,11 +318,9 @@ function MemberRow({
   character: CharacterSummary;
   onPick: () => void;
 }) {
-  const t = useTranslations("chats.detail");
   const { status, presence } = usePresence(character);
-  const presenceText =
-    presence === "unknown" ? undefined : t(`presence.${presence}`);
-  const sub = status?.task?.description ?? presenceText;
+  const sub =
+    status?.task?.description ?? (PRESENCE_TEXT[presence] || undefined);
   return (
     <ListRow
       onClick={onPick}

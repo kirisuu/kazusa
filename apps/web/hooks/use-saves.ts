@@ -1,7 +1,6 @@
 "use client";
 
 import useSWR from "swr";
-import { useTranslations } from "use-intl";
 import {
   isRunning,
   SaveActionResponseSchema,
@@ -50,21 +49,22 @@ const errorOf = (body: unknown): string | undefined => {
   return typeof error === "string" ? error : undefined;
 };
 
-async function fetchSaves(fallbackError: string): Promise<SavesResponse> {
+async function fetchSaves(): Promise<SavesResponse> {
   const response = await fetch("/saves", { cache: "no-store" });
   const body: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(errorOf(body) ?? fallbackError);
+  if (!response.ok)
+    throw new Error(errorOf(body) ?? "Couldn't list the saves.");
   return SavesResponseSchema.parse(body);
 }
 
-async function post(action: SaveAction, fallbackError: string) {
+async function post(action: SaveAction) {
   const response = await fetch("/saves", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(action),
   });
   const body: unknown = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(errorOf(body) ?? fallbackError);
+  if (!response.ok) throw new Error(errorOf(body) ?? "That didn't work.");
   return SaveActionResponseSchema.parse(body);
 }
 
@@ -74,11 +74,10 @@ async function post(action: SaveAction, fallbackError: string) {
  * middle of one sees it too.
  */
 export function useSaves() {
-  const t = useTranslations("hooks.saves");
   const { canMaintain } = useAccess();
   const resource = useSWR<SavesResponse, Error>(
     canMaintain ? SAVES_KEY : null,
-    () => fetchSaves(t("listError")),
+    fetchSaves,
     {
       revalidateOnFocus: false,
       shouldRetryOnError: false,
@@ -87,7 +86,7 @@ export function useSaves() {
     },
   );
   const act = async (action: SaveAction) => {
-    const result = await post(action, t("actionError"));
+    const result = await post(action);
     await resource.mutate();
     return result;
   };

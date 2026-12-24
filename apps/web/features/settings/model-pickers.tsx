@@ -3,9 +3,7 @@
 import {
   MODEL_OFF,
   ThinkingLevelSchema,
-  type ModelOption,
   type RoleModelOption,
-  type ThinkingLevel,
 } from "@kazusa/client";
 import {
   BrainIcon,
@@ -14,7 +12,6 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import { useModels } from "@/hooks/use-models";
 import { useProviderLabel } from "@/hooks/use-providers";
 import { Button } from "@/ui/button";
@@ -24,6 +21,8 @@ import {
   CommandItem,
   CommandTrigger,
 } from "@/ui/command";
+import { ProviderLogo } from "@/ui/provider-logo";
+import { Callout } from "@/ui/settings";
 import {
   Select,
   SelectContent,
@@ -31,39 +30,16 @@ import {
   SelectSeparator,
   SelectTrigger,
 } from "@/ui/select";
-import { Callout } from "@/ui/settings";
 import {
+  PROVIDER_STATUS_LABELS,
+  UNAVAILABLE_LABELS,
   formatContext,
   modelName,
   refName,
   thinkingLabel,
 } from "./model-labels";
-import { ProviderMark } from "./provider-mark";
 
 const INHERIT = "__inherit";
-
-type ThinkingKey =
-  | "off"
-  | "on"
-  | "minimal"
-  | "low"
-  | "medium"
-  | "high"
-  | "xhigh"
-  | "adaptive"
-  | "max";
-
-const THINKING_KEYS = new Set<string>([
-  "off",
-  "on",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "adaptive",
-  "max",
-]);
 
 function groupByProvider<T extends { readonly provider: string }>(
   items: readonly T[],
@@ -79,7 +55,7 @@ function groupByProvider<T extends { readonly provider: string }>(
 
 export function ModelPicker({
   agentId,
-  label,
+  label = "Chat model",
   className,
   ownDefault,
 }: {
@@ -92,8 +68,6 @@ export function ModelPicker({
    */
   ownDefault?: string;
 }) {
-  const t = useTranslations("settingsPages.models");
-  const resolvedLabel = label ?? t("picker.defaultChatModelLabel");
   const { data, error, isLoading, refreshing, select, refresh } =
     useModels(agentId);
   const world = useModels();
@@ -121,13 +95,13 @@ export function ModelPicker({
             checked: !own,
           }
         : world.data?.current && {
-            label: t("picker.worldDefault"),
+            label: "World default",
             target: refName(world.data.models, world.data.current),
             checked: Boolean(data) && !own,
           }
       : data?.configured &&
         data.configured !== data.current && {
-          label: t("picker.openClawDefault"),
+          label: "OpenClaw default",
           target: refName(models, data.configured),
           checked: false,
         };
@@ -145,38 +119,34 @@ export function ModelPicker({
   return (
     <>
       <CommandTrigger
-        label={resolvedLabel}
+        label={label}
         pending={isLoading && !data}
         disabled={unavailable}
         onClick={() => setOpen(true)}
         className={className}
         icon={
-          current ? <ProviderMark provider={current.provider} /> : undefined
+          current ? <ProviderLogo provider={current.provider} /> : undefined
         }
         hint={current ? providerLabel(current.provider) : undefined}
       >
         {unavailable
-          ? t("picker.unavailable")
+          ? "Models unavailable"
           : current
             ? modelName(current)
             : data?.current
-              ? t("picker.unreachable", { name: refName(models, data.current) })
+              ? `${refName(models, data.current)} (unreachable)`
               : isLoading
-                ? t("picker.loading")
-                : t("picker.noModel")}
+                ? "Loading models…"
+                : "No model"}
       </CommandTrigger>
 
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
-        title={
-          agentId
-            ? t("picker.dialogTitleCharacter")
-            : t("picker.dialogTitleWorld")
-        }
-        label={t("picker.searchChatModels")}
-        placeholder={t("picker.searchPlaceholder")}
-        empty={t("picker.empty")}
+        title={agentId ? "Chat model for this character" : "Default chat model"}
+        label="Search chat models"
+        placeholder="Search models…"
+        empty="No models match."
         footer={
           <Button
             type="button"
@@ -187,22 +157,16 @@ export function ModelPicker({
             onClick={() => void refresh()}
             className="w-full justify-start"
           >
-            {t("picker.refreshCatalog")}
+            Refresh catalog
           </Button>
         }
       >
         {inherit ? (
-          <CommandGroup label={t("picker.defaultGroup")}>
+          <CommandGroup label="Default">
             <CommandItem
               value={INHERIT}
               label={inherit.label}
-              keywords={[
-                "default",
-                "inherit",
-                "reset",
-                inherit.label,
-                inherit.target,
-              ]}
+              keywords={["default", "inherit", "reset", inherit.target]}
               hint={inherit.target}
               checked={inherit.checked}
               icon={<Undo2Icon aria-hidden />}
@@ -217,10 +181,7 @@ export function ModelPicker({
           const status = statusOf.get(provider);
           const heading =
             status && status !== "ready"
-              ? t("picker.providerHeadingWithStatus", {
-                  provider: providerLabel(provider),
-                  status: t(`status.providerLower.${status}`),
-                })
+              ? `${providerLabel(provider)} · ${PROVIDER_STATUS_LABELS[status].toLowerCase()}`
               : providerLabel(provider);
           return (
             <CommandGroup key={provider} label={heading}>
@@ -238,7 +199,7 @@ export function ModelPicker({
                   disabled={!model.available}
                   checked={own && model.ref === data?.current}
                   icon={
-                    <ProviderMark
+                    <ProviderLogo
                       provider={model.provider}
                       className="text-ui-soft"
                     />
@@ -246,7 +207,7 @@ export function ModelPicker({
                   trailing={
                     !model.available && model.unavailableReason ? (
                       <span className="text-xs text-ui-soft">
-                        {t(`status.unavailable.${model.unavailableReason}`)}
+                        {UNAVAILABLE_LABELS[model.unavailableReason]}
                       </span>
                     ) : model.contextWindow ? (
                       <span className="font-[ui-monospace,monospace] text-xs text-ui-soft tabular-nums">
@@ -269,55 +230,38 @@ export function ModelPicker({
 
 export function ThinkingPicker({
   agentId,
-  label,
+  label = "Reasoning",
   className,
 }: {
   agentId?: string;
   label?: string;
   className?: string;
 }) {
-  const t = useTranslations("settingsPages.models");
-  const resolvedLabel = label ?? t("picker.defaultReasoningLabel");
   const { data, setThinking } = useModels(agentId);
   const world = useModels();
   const model = data?.models.find((option) => option.ref === data.current);
   if (!model || model.thinkingLevels.length < 2) return null;
 
-  const translateThinking = (
-    m: ModelOption,
-    level: ThinkingLevel | undefined,
-  ): string | undefined => {
-    if (!level) return undefined;
-    const raw =
-      m.thinkingLevels.find((option) => option.id === level)?.label ?? level;
-    const key = raw.toLowerCase();
-    if (THINKING_KEYS.has(key)) return t(`thinking.${key as ThinkingKey}`);
-    return thinkingLabel(m, level);
-  };
-
   const effective = data?.thinking;
   const chosen = agentId === undefined ? effective : data?.overrides?.thinking;
-  const modelDefault = translateThinking(model, model.thinkingDefault);
+  const modelDefault = thinkingLabel(model, model.thinkingDefault);
   const inherit =
     agentId === undefined
-      ? { label: t("picker.modelDefault"), hint: modelDefault }
+      ? { label: "Model default", hint: modelDefault }
       : {
-          label: t("picker.worldDefault"),
-          hint: translateThinking(model, world.data?.thinking) ?? modelDefault,
+          label: "World default",
+          hint: thinkingLabel(model, world.data?.thinking) ?? modelDefault,
         };
 
   const items = [
     ...model.thinkingLevels.map((option) => ({
       value: option.id,
-      label: translateThinking(model, option.id) ?? option.id,
+      label: thinkingLabel(model, option.id) ?? option.id,
     })),
     {
       value: INHERIT,
       label: inherit.hint
-        ? t("picker.inheritWithHint", {
-            label: inherit.label,
-            hint: inherit.hint,
-          })
+        ? `${inherit.label} (${inherit.hint})`
         : inherit.label,
     },
   ];
@@ -332,16 +276,14 @@ export function ThinkingPicker({
         if (level !== (chosen ?? null)) void setThinking(level);
       }}
     >
-      <SelectTrigger aria-label={resolvedLabel} className={className}>
+      <SelectTrigger aria-label={label} className={className}>
         <span className="flex min-w-0 items-center gap-2">
           <BrainIcon aria-hidden className="size-4 shrink-0 text-ui-soft" />
-          <span className="shrink-0">
-            {translateThinking(model, effective) ??
-              modelDefault ??
-              t("picker.defaultOption")}
+          <span className="truncate">
+            {thinkingLabel(model, effective) ?? modelDefault ?? "Default"}
           </span>
           {!chosen ? (
-            <span className="min-w-0 truncate text-xs font-normal text-ui-soft">
+            <span className="shrink-0 text-xs font-normal text-ui-soft">
               {inherit.label}
             </span>
           ) : null}
@@ -350,7 +292,7 @@ export function ThinkingPicker({
       <SelectContent>
         {model.thinkingLevels.map((option) => (
           <SelectItem key={option.id} value={option.id}>
-            {translateThinking(model, option.id)}
+            {thinkingLabel(model, option.id)}
           </SelectItem>
         ))}
         <SelectSeparator />
@@ -368,6 +310,13 @@ export function ThinkingPicker({
     </Select>
   );
 }
+
+const ROLE_REASONS: Record<
+  NonNullable<RoleModelOption["unavailableReason"]>,
+  string
+> = {
+  "missing-auth": "No key",
+};
 
 export function RolePicker({
   title,
@@ -391,12 +340,11 @@ export function RolePicker({
   /** Said beside a model, after why it can't be picked. */
   trailing?: (option: RoleModelOption) => string | undefined;
 }) {
-  const t = useTranslations("settingsPages.models");
   const providerLabel = useProviderLabel();
   const [open, setOpen] = useState(false);
   const noteOf = (option: RoleModelOption) =>
     option.unavailableReason
-      ? t(`status.unavailable.${option.unavailableReason}`)
+      ? ROLE_REASONS[option.unavailableReason]
       : trailing?.(option);
 
   const byProvider = useMemo(() => groupByProvider(options), [options]);
@@ -411,23 +359,23 @@ export function RolePicker({
         onClick={() => setOpen(true)}
         className={className}
         icon={
-          selected ? <ProviderMark provider={selected.provider} /> : undefined
+          selected ? <ProviderLogo provider={selected.provider} /> : undefined
         }
         hint={selected ? providerLabel(selected.provider) : undefined}
       >
-        {selected?.name ?? current ?? none?.label ?? t("picker.noneOption")}
+        {selected?.name ?? current ?? none?.label ?? "None"}
       </CommandTrigger>
 
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
         title={title}
-        label={t("picker.searchRoleModels", { title })}
-        placeholder={t("picker.searchPlaceholder")}
-        empty={t("picker.empty")}
+        label={`Search ${title.toLowerCase()}`}
+        placeholder="Search models…"
+        empty="No models match."
       >
         {none ? (
-          <CommandGroup label={t("picker.noneGroup")}>
+          <CommandGroup label="None">
             <CommandItem
               value={MODEL_OFF}
               label={none.label}
@@ -457,7 +405,7 @@ export function RolePicker({
                 disabled={!option.available}
                 checked={option.ref === current}
                 icon={
-                  <ProviderMark
+                  <ProviderLogo
                     provider={option.provider}
                     className="text-ui-soft"
                   />
@@ -484,41 +432,9 @@ export function RolePicker({
   );
 }
 
-/**
- * One model setting in a SettingsGroup: what it's for on the left, its pickers
- * on the right, and under them what's wrong or worth knowing.
- */
-export function ModelRow({
+/** A model role besides chat: its name, what it does, and its picker. */
+export function RoleField({
   title,
-  description,
-  note,
-  children,
-}: {
-  title: string;
-  description: string;
-  note?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <li className="flex flex-col gap-2.5 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:pt-0.5">
-        <span className="text-sm font-bold text-ui-ink">{title}</span>
-        <span className="text-xs leading-normal text-pretty text-ui-soft">
-          {description}
-        </span>
-      </div>
-      <div className="flex flex-col gap-2 sm:w-72 sm:shrink-0">
-        {children}
-        {note}
-      </div>
-    </li>
-  );
-}
-
-/** A model role besides chat, as a row: its name, what it does, its picker. */
-export function RoleRow({
-  title,
-  model,
   description,
   options,
   current,
@@ -530,8 +446,6 @@ export function RoleRow({
   trailing,
 }: {
   title: string;
-  /** What its picker is called: "Decision model". */
-  model: string;
   description: string;
   options: readonly RoleModelOption[];
   current: string | undefined;
@@ -543,20 +457,27 @@ export function RoleRow({
   trailing?: (option: RoleModelOption) => string | undefined;
 }) {
   return (
-    <ModelRow title={title} description={description} note={note}>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-sm font-bold text-ui-ink">{title}</span>
+        <span className="text-xs leading-normal text-ui-soft">
+          {description}
+        </span>
+      </div>
       {error && loading ? (
         <Callout tone="danger">{error.message}</Callout>
-      ) : (
-        <RolePicker
-          title={model}
-          options={options}
-          current={current}
-          loading={loading}
-          onSelect={onSelect}
-          none={none}
-          trailing={trailing}
-        />
-      )}
-    </ModelRow>
+      ) : null}
+      <RolePicker
+        title={title}
+        options={options}
+        current={current}
+        loading={loading && !error}
+        onSelect={onSelect}
+        none={none}
+        trailing={trailing}
+        className="max-w-md"
+      />
+      {note}
+    </div>
   );
 }

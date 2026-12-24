@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useCharacterStatus } from "@/hooks/use-characters";
 import { useChats } from "@/hooks/use-chats";
@@ -49,7 +48,7 @@ import { conversationParsers } from "../chats/open";
 import { timelineParsers, timelinePatch } from "../timeline/search-params";
 import { wikiPatch } from "../wiki/open";
 import { StageDialog, type StageRequest } from "./stage-dialog";
-import { usePresenceText } from "./presence";
+import { PRESENCE_TEXT } from "./presence";
 import { profilePatch } from "./search-params";
 import { FailureCard } from "../shell/status/failure-card";
 
@@ -63,7 +62,6 @@ export function CharacterActions({
 }: {
   character: CharacterSummary;
 }) {
-  const t = useTranslations("characters.actions");
   const id = character.id;
   const isAgent = character.kind === "agent";
   const status = useCharacterStatus(isAgent ? id : undefined);
@@ -182,7 +180,7 @@ export function CharacterActions({
 
   return (
     <>
-      <DetailActions ref={actionsRef} label={t("barLabel", { name: called })}>
+      <DetailActions ref={actionsRef} label={`Actions for ${called}`}>
         {canMessage && !inTheirDm ? (
           <Button
             tone="primary"
@@ -190,40 +188,36 @@ export function CharacterActions({
             disabled={!canPlay}
             onClick={() => void setParams({ view: "chats", "chats.dm": id })}
           >
-            {t("message")}
+            Message
           </Button>
         ) : null}
         {canTalk ? (
           <Button
             collapse
-            title={t("talkInPerson")}
+            title="Talk in person"
             icon={<SpeechIcon aria-hidden />}
             disabled={!canPlay}
             onClick={() => void setParams({ view: "world", "world.with": id })}
           >
-            {t("talkInPerson")}
+            Talk in person
           </Button>
         ) : canGo ? (
           <Button
             collapse
-            title={t("goToPlace", { place: there.name })}
-            aria-label={t("goToPlace", { place: there.name })}
+            title={`Go to ${there.name}`}
+            aria-label={`Go to ${there.name}`}
             icon={<MapPinIcon aria-hidden />}
             disabled={!player.moveTo}
             onClick={() => player.moveTo?.(there.id)}
           >
-            {t("goThere")}
+            Go there
           </Button>
         ) : null}
         {canWatch ? (
           // Stays once pressed, so focus stays on it.
           <Button
             collapse
-            title={
-              watchingThem
-                ? t("watchingName", { name: called })
-                : t("watchName", { name: called })
-            }
+            title={watchingThem ? `Watching ${called}` : `Watch ${called}`}
             icon={<EyeIcon aria-hidden />}
             aria-pressed={watchingThem}
             onClick={() => {
@@ -236,25 +230,25 @@ export function CharacterActions({
               });
             }}
           >
-            {t("watch")}
+            Watch
           </Button>
         ) : null}
         {stopper.shown ? (
           <Button
             collapse
-            title={t("stop")}
+            title="Stop"
             icon={<SquareIcon aria-hidden />}
             pending={stopper.stopping}
             onClick={stopper.stop}
           >
-            {t("stop")}
+            Stop
           </Button>
         ) : null}
 
         <DetailActionsEnd>
           {showBrain && !brainInMore ? (
             <IconButton
-              label={t("brain")}
+              label="Brain"
               tone="soft"
               size="md"
               onClick={() => setBrainOpen(true)}
@@ -264,7 +258,7 @@ export function CharacterActions({
           ) : null}
           {isAgent && !memoryInMore ? (
             <IconButton
-              label={t("memory")}
+              label="Memory"
               tone="soft"
               size="md"
               onClick={openMemory}
@@ -276,8 +270,8 @@ export function CharacterActions({
             <MenuTrigger
               render={
                 <IconButton
-                  label={t("moreFor", { name: character.name })}
-                  title={t("more")}
+                  label={`More for ${character.name}`}
+                  title="More"
                   tone="soft"
                   size="md"
                 />
@@ -293,7 +287,7 @@ export function CharacterActions({
                       icon={<BrainIcon aria-hidden />}
                       onSelect={() => setBrainOpen(true)}
                     >
-                      {t("brain")}
+                      Brain
                     </MenuItem>
                   ) : null}
                   {memoryInMore ? (
@@ -301,7 +295,7 @@ export function CharacterActions({
                       icon={<NotebookPenIcon aria-hidden />}
                       onSelect={openMemory}
                     >
-                      {t("memory")}
+                      Memory
                     </MenuItem>
                   ) : null}
                   <MenuSeparator />
@@ -313,21 +307,21 @@ export function CharacterActions({
                 }
                 onSelect={() => toggleWatch(id)}
               >
-                {starred ? t("unfavorite") : t("favorite")}
+                {starred ? "Unfavorite" : "Favorite"}
               </MenuItem>
               {onProfile ? null : (
                 <MenuItem
                   icon={<IdCardIcon aria-hidden />}
                   onSelect={() => void setParams(profilePatch(id))}
                 >
-                  {t("profile")}
+                  Profile
                 </MenuItem>
               )}
               <MenuItem
                 icon={<BookOpenIcon aria-hidden />}
                 onSelect={() => void setParams(wikiPatch(id))}
               >
-                {t("wikiPage")}
+                Wiki page
               </MenuItem>
               {showChats ? (
                 <MenuItem
@@ -340,14 +334,14 @@ export function CharacterActions({
                     })
                   }
                 >
-                  {t("theirChats")}
+                  Their chats
                 </MenuItem>
               ) : null}
               <MenuItem
                 icon={<HistoryIcon aria-hidden />}
                 onSelect={() => void setParams(timelinePatch([id]))}
               >
-                {t("timeline")}
+                Timeline
               </MenuItem>
               {canStage ? (
                 <>
@@ -362,7 +356,7 @@ export function CharacterActions({
                       })
                     }
                   >
-                    {offstage ? t("makeActive") : t("makeInactive")}
+                    {offstage ? "Make active" : "Make inactive"}
                   </MenuItem>
                 </>
               ) : null}
@@ -398,8 +392,6 @@ export function StatusLine({
   presence: Presence;
   doing?: boolean;
 }) {
-  const t = useTranslations("characters.statusLine");
-  const presenceText = usePresenceText();
   const pageName = usePageName();
   const status = useCharacterStatus(
     character.kind === "agent" ? character.id : undefined,
@@ -408,8 +400,8 @@ export function StatusLine({
   const task =
     doing && status?.onstage !== false ? status?.task?.description : undefined;
   const text = [
-    presence === "idle" ? null : presenceText(presence) || t("notSimulated"),
-    character.kind === "npc" ? t("npc") : null,
+    presence === "idle" ? null : PRESENCE_TEXT[presence] || "Not simulated",
+    character.kind === "npc" ? "NPC" : null,
     task ?? group,
   ]
     .filter(Boolean)
@@ -437,8 +429,5 @@ export function FailureLine({
 }: {
   failure: NonNullable<CharacterStatus["failure"]>;
 }) {
-  const t = useTranslations("characters.actions");
-  return (
-    <FailureCard title={t("latestTurnFailed")} failure={failure} details />
-  );
+  return <FailureCard title="Latest turn failed" failure={failure} details />;
 }

@@ -166,31 +166,15 @@ function current(root, kind) {
 }
 
 /** Why this copy can't update itself, if it can't. */
-function blockedInfo(here, kind) {
+function blockedReason(here, kind) {
   if (kind === "container")
-    return {
-      code: "container",
-      message:
-        "This Kazusa runs in a container, so whoever runs it updates it, by starting a newer image. The world still updates here.",
-    };
+    return "This Kazusa runs in a container, so whoever runs it updates it, by starting a newer image. The world still updates here.";
   if (here.dirty)
-    return {
-      code: "dirty",
-      message:
-        "This copy has changes of its own. Commit or stash them, then update.",
-    };
+    return "This copy has changes of its own. Commit or stash them, then update.";
   // Only `scripts/dev.mjs` can stop everything, apply the update and restart.
   if (!process.env.KAZUSA_SUPERVISED)
-    return {
-      code: "unsupervised",
-      message:
-        "Kazusa wasn't started with npm run dev or its app, so it can't restart itself to update.",
-    };
+    return "Kazusa wasn't started with npm run dev or its app, so it can't restart itself to update.";
   return null;
-}
-
-function blockedReason(here, kind) {
-  return blockedInfo(here, kind)?.message ?? null;
 }
 
 async function github(pathname) {
@@ -323,13 +307,11 @@ export async function check(root) {
   const kind = installKind(root);
   const here = current(root, kind);
   const failed = readOptional(updatePaths(root).failed);
-  const blocked = blockedInfo(here, kind);
   const status = {
     current: { version: here.version, branch: here.branch },
     release: null,
     development: null,
-    blocked: blocked?.message ?? null,
-    blockedCode: blocked?.code ?? null,
+    blocked: blockedReason(here, kind),
     failed: failed ? JSON.parse(failed) : null,
     error: null,
   };

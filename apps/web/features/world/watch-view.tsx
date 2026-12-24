@@ -2,7 +2,6 @@
 
 import type { JournalKind } from "@kazusa/client";
 import { useMemo } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacter, useCharacterStatus } from "@/hooks/use-characters";
 import { useChats } from "@/hooks/use-chats";
 import { usePlace } from "@/hooks/use-location";
@@ -69,7 +68,6 @@ export function AloneScene({
   characterId: string;
   onBack: () => void;
 }) {
-  const t = useTranslations("world.watch");
   const character = useCharacter(characterId);
   const status = useCharacterStatus(characterId);
   const location = useLiveStore((state) => state.locations.get(characterId));
@@ -83,14 +81,12 @@ export function AloneScene({
       ? latest.payload.monologue
       : undefined;
   const name = character?.name ?? characterId;
-  const where = location?.trip
-    ? t("onTheWay")
-    : (place?.name ?? t("somewhere"));
+  const where = location?.trip ? "On the way" : (place?.name ?? "Somewhere");
   const doing = status?.task?.description;
 
   return (
     <section
-      aria-label={t("label", { name })}
+      aria-label={`${name}, watching`}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <header className="flex min-h-16 shrink-0 items-center gap-3 border-b border-ui-line ps-4 pe-2.5">
@@ -113,35 +109,20 @@ export function AloneScene({
           idle={
             <div data-line="idle" className="flex flex-col gap-1.5">
               <p className="text-base leading-relaxed text-ui-soft italic sm:text-lg">
-                {doing
-                  ? t.rich("doing", {
-                      name,
-                      doing,
-                      person: (chunks) => (
-                        <span className="font-bold text-ui-ink not-italic">
-                          {chunks}
-                        </span>
-                      ),
-                    })
-                  : t.rich("alone", {
-                      name,
-                      person: (chunks) => (
-                        <span className="font-bold text-ui-ink not-italic">
-                          {chunks}
-                        </span>
-                      ),
-                    })}
+                <span className="font-bold text-ui-ink not-italic">{name}</span>
+                {doing ? ` · ${doing}` : " is on their own."}
               </p>
               {thought ? (
                 <p className="text-sm leading-relaxed text-ui-soft">
-                  {t("thought", { thought })}
+                  {`“${thought}”`}
                 </p>
               ) : null}
             </div>
           }
           footer={
             <p className="flex shrink-0 items-center gap-1.5 px-5 pb-2.5 text-xs font-semibold text-ui-soft">
-              {t("footer", { name })}
+              Watching: when {name} speaks or someone talks to them, it shows
+              here.
             </p>
           }
         />

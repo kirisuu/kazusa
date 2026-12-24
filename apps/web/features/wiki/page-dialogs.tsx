@@ -2,11 +2,10 @@
 
 import type { WikiEditResult, WikiListItem } from "@kazusa/client";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { useDeleteWikiPage, useSaveWikiPage } from "@/hooks/use-wiki";
 import { fetchWikiSource } from "@/lib/source/wiki/http";
-import { pageId } from "@/lib/wiki/page-id";
+import { idProblem, pageId } from "@/lib/wiki/page-id";
 import { duplicateSource } from "@/lib/wiki/text";
 import { Button } from "@/ui/button";
 import {
@@ -19,21 +18,16 @@ import {
 } from "@/ui/dialog";
 import { TextField } from "@/ui/field";
 import { failureText } from "./failure";
-import { useIdProblem } from "./new-page-dialog";
 import { useRefreshWiki } from "./refresh";
 
 /** "Moved Airi to School · updated 3 other pages", or nothing worth saying. */
-export function describeResult(
-  result: WikiEditResult,
-  format: {
-    relocated: (id: string, to: string) => string;
-    updatedPages: (count: number) => string;
-  },
-): string | undefined {
+export function describeResult(result: WikiEditResult): string | undefined {
   const parts = [
-    ...result.relocated.map(({ id, to }) => format.relocated(id, to)),
+    ...result.relocated.map(({ id, to }) => `${id} is now at ${to}`),
     ...(result.changed.length
-      ? [format.updatedPages(result.changed.length)]
+      ? [
+          `updated ${result.changed.length} other page${result.changed.length === 1 ? "" : "s"}`,
+        ]
       : []),
   ];
   return parts.length ? parts.join(" · ") : undefined;
@@ -52,38 +46,29 @@ export function DeletePageDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted: (id: string) => void;
 }) {
-  const t = useTranslations("wiki");
   const remove = useDeleteWikiPage();
   return (
     <AlertDialog open={page !== undefined} onOpenChange={onOpenChange}>
       {page ? (
         <AlertPanel
           danger
-          title={t("dialogs.delete.title", { name: page.name })}
+          title={`Delete ${page.name}?`}
           description={
             page.place && !agent
-              ? t("dialogs.delete.placeDescription")
-              : t("dialogs.delete.description")
+              ? "Places inside move up to its area. This can't be undone."
+              : "This can't be undone."
           }
-          agentConfirm={t("dialogs.delete.agentConfirm", { name: page.name })}
+          agentConfirm={`Deletes ${page.name} for good`}
           onConfirm={() =>
             void remove({ id: page.id, ...(agent ? { agent } : {}) })
               .then((result) => {
-                toast.success(
-                  t("dialogs.delete.success", { name: page.name }),
-                  {
-                    description: describeResult(result, {
-                      relocated: (id, to) =>
-                        t("dialogs.delete.relocated", { id, to }),
-                      updatedPages: (count) =>
-                        t("dialogs.delete.updatedPages", { count }),
-                    }),
-                  },
-                );
+                toast.success(`Deleted ${page.name}`, {
+                  description: describeResult(result),
+                });
                 onDeleted(page.id);
               })
               .catch((failure: unknown) =>
-                toast.error(t("dialogs.delete.error"), {
+                toast.error("Couldn't delete it", {
                   description: failureText(failure),
                 }),
               )
@@ -140,13 +125,9 @@ function DuplicateForm({
   existing: ReadonlySet<string>;
   onDone: (id?: string) => void;
 }) {
-  const t = useTranslations("wiki");
-  const checkId = useIdProblem();
   const save = useSaveWikiPage();
   const refresh = useRefreshWiki();
-  const [name, setName] = useState(() =>
-    t("dialogs.duplicate.defaultName", { name: page.name }),
-  );
+  const [name, setName] = useState(`${page.name} (copy)`);
   const [typedId, setTypedId] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const named = name.trim();
@@ -157,7 +138,7 @@ function DuplicateForm({
       })
     : "";
   const id = typedId ?? auto;
-  const problem = named || typedId ? checkId(id, existing) : undefined;
+  const problem = named || typedId ? idProblem(id, existing) : undefined;
 
   const submit = async () => {
     if (busy || !named || problem) return;
@@ -172,10 +153,10 @@ function DuplicateForm({
         ...(agent ? { agent } : {}),
       });
       await refresh();
-      toast.success(t("dialogs.duplicate.success", { name: named }));
+      toast.success(`Made ${named}`);
       onDone(id);
     } catch (failure) {
-      toast.error(t("dialogs.duplicate.error"), {
+      toast.error("Couldn't duplicate it", {
         description: failureText(failure),
       });
     } finally {
@@ -184,7 +165,7 @@ function DuplicateForm({
   };
 
   return (
-    <DialogPanel title={t("dialogs.duplicate.title", { name: page.name })}>
+    <DialogPanel title={`Duplicate ${page.name}`}>
       <form
         noValidate
         className="flex flex-col gap-4"
@@ -194,7 +175,7 @@ function DuplicateForm({
         }}
       >
         <TextField
-          label={t("newPage.nameLabel")}
+          label="Name"
           value={name}
           autoFocus
           autoComplete="off"
@@ -202,7 +183,7 @@ function DuplicateForm({
           onChange={(event) => setName(event.target.value)}
         />
         <TextField
-          label={t("newPage.idLabel")}
+          label="Id"
           mono
           value={id}
           disabled={typedId === undefined}
@@ -211,7 +192,7 @@ function DuplicateForm({
           autoComplete="off"
           onChange={(event) => setTypedId(event.target.value.toLowerCase())}
           error={problem}
-          description={t("newPage.idDescription")}
+          description="Links use it. It can't change later."
           action={
             <Button
               type="button"
@@ -222,15 +203,13 @@ function DuplicateForm({
                 setTypedId(typedId === undefined ? auto : undefined)
               }
             >
-              {typedId === undefined
-                ? t("newPage.customizeId")
-                : t("newPage.useAutoId")}
+              {typedId === undefined ? "Customize" : "Use the name's"}
             </Button>
           }
         />
         <DialogFoot>
           <DialogClose render={<Button tone="ghost" disabled={busy} />}>
-            {t("actions.cancel")}
+            Cancel
           </DialogClose>
           <Button
             type="submit"
@@ -238,7 +217,7 @@ function DuplicateForm({
             pending={busy}
             disabled={!named || Boolean(problem)}
           >
-            {t("actions.duplicate")}
+            Duplicate
           </Button>
         </DialogFoot>
       </form>

@@ -4,7 +4,6 @@ import type { CharacterSummary } from "@kazusa/client";
 import { StarIcon, UsersIcon, XIcon } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import { useDeferredValue, useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { usePageName } from "@/hooks/use-wiki";
 import { groupByNearest, matchesQuery } from "@/lib/state/grouping";
@@ -28,8 +27,6 @@ const FIRST_GROUPS = 12;
  * zero layout jump when filtering.
  */
 export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
-  const t = useTranslations("timeline");
-  const tGrouping = useTranslations("characters.grouping");
   const [params, setParams] = useQueryStates(timelineFilterParsers, {
     history: "replace",
   });
@@ -52,8 +49,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
         matchesQuery(c, q) ||
         (c.groups ?? []).some((g) => pageName(g).toLowerCase().includes(q)),
     );
-    return groupByNearest(found, pageName, tGrouping("noGroup"));
-  }, [characters, pageName, q, tGrouping]);
+    return groupByNearest(found, pageName);
+  }, [characters, pageName, q]);
   // A screenful of groups first, the rest in the background.
   const firstGroups = useMemo(() => groups.slice(0, FIRST_GROUPS), [groups]);
   const shownGroups = useDeferredValue(groups, firstGroups);
@@ -72,17 +69,14 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
   }, [groups, actors.length, actorSet]);
 
   const followingLabel = watchOnly
-    ? t("sidebar.favorites")
+    ? "Favorites"
     : activeGroup
       ? activeGroup.label
       : actors.length === 1
         ? (byId.get(actors[0])?.name ?? actors[0])
         : actors.length > 1
-          ? t("sidebar.followingMany", {
-              name: byId.get(actors[0])?.name ?? actors[0],
-              others: actors.length - 1,
-            })
-          : t("sidebar.followingEveryone");
+          ? `${byId.get(actors[0])?.name ?? actors[0]} +${actors.length - 1}`
+          : "Following everyone";
 
   const previewIds = watchOnly ? watchlist : actors;
 
@@ -139,8 +133,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
     <ListPane
       head={
         <SearchInput
-          aria-label={t("sidebar.searchLabel")}
-          placeholder={t("sidebar.searchPlaceholder")}
+          aria-label="Search cast and clubs"
+          placeholder="Search cast & clubs"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -177,7 +171,7 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
           <IconButton
             size="sm"
             tone="ghost"
-            label={t("sidebar.showEveryone")}
+            label="Show everyone"
             onClick={() =>
               void setParams({ "tl.actors": null, "tl.watch": null })
             }
@@ -189,7 +183,7 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
 
       <ListPaneScroll>
         {groups.length === 0 ? (
-          <Note inset="list">{t("sidebar.noMatches", { query })}</Note>
+          <Note inset="list">{`Nothing matches “${query}”.`}</Note>
         ) : (
           <div className="flex flex-col gap-3">
             {!q ? (
@@ -206,8 +200,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
                         <UsersIcon aria-hidden />
                       </span>
                     }
-                    title={t("sidebar.everyone")}
-                    sub={t("sidebar.everyoneSub")}
+                    title="Everyone"
+                    sub="The whole world at once"
                   />
                 </li>
                 {watchlist.length > 0 ? (
@@ -226,8 +220,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
                           <StarIcon aria-hidden />
                         </span>
                       }
-                      title={t("sidebar.favorites")}
-                      sub={t("sidebar.favoritesSub")}
+                      title="Favorites"
+                      sub="Characters you starred"
                       trailing={
                         <AvatarStack size="xs">
                           {watchlist.slice(0, 3).map((id) => {
@@ -258,7 +252,7 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
                 stale && "pointer-events-none opacity-60",
               )}
               role="list"
-              aria-label={t("sidebar.clubsLabel")}
+              aria-label="Clubs and groups"
               aria-busy={stale}
             >
               {shownGroups.map((group) => {
@@ -295,10 +289,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
                         ? {
                             active: allSelected,
                             label: allSelected
-                              ? t("sidebar.stopFollowing", {
-                                  name: group.label,
-                                })
-                              : t("sidebar.alsoFollow", { name: group.label }),
+                              ? `Stop following ${group.label}`
+                              : `Also follow ${group.label}`,
                             onToggle: () => toggleGroupAdd(group.members),
                           }
                         : undefined
@@ -311,10 +303,8 @@ export function TimelineSidebar({ onNavigated }: { onNavigated?: () => void }) {
                         current: active,
                         active,
                         actionLabel: active
-                          ? t("sidebar.stopFollowing", {
-                              name: character.name,
-                            })
-                          : t("sidebar.alsoFollow", { name: character.name }),
+                          ? `Stop following ${character.name}`
+                          : `Also follow ${character.name}`,
                         onClick: () => focusPerson(character.id),
                         onToggle: () => togglePersonAdd(character.id),
                       };

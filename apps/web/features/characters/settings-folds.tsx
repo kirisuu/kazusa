@@ -2,7 +2,6 @@
 
 import type { ContextSettings, ContextSettingsResponse } from "@kazusa/client";
 import { useId, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacter } from "@/hooks/use-characters";
 import { useContextSettings } from "@/hooks/use-context-settings";
 import { useModels } from "@/hooks/use-models";
@@ -13,8 +12,9 @@ import { Note } from "@/ui/note";
 import {
   CONTEXT_DOCS_URL,
   ContextFields,
+  SETTING_LABELS,
+  describeSetting,
   useContextDraft,
-  useContextSettingDisplay,
 } from "../settings/context-form";
 import { ModelPicker, ThinkingPicker } from "../settings/model-pickers";
 import { refName, thinkingLabel } from "../settings/model-labels";
@@ -28,7 +28,6 @@ const HINT = "text-xs leading-relaxed text-ui-soft";
  * pin a model and keep the world's reasoning level.
  */
 export function CharacterModelSection({ entity }: { entity: EntityRef }) {
-  const t = useTranslations("characters.settingsFolds.model");
   const character = useCharacter(entity.id);
   const openSettings = useOpenSettings();
   const { data, error, select } = useModels(entity.id);
@@ -42,7 +41,7 @@ export function CharacterModelSection({ entity }: { entity: EntityRef }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className={LABEL}>{t("chatModel")}</span>
+          <span className={LABEL}>Chat model</span>
           {overrides.model || (error && !data) ? (
             <Button
               tone="link"
@@ -50,36 +49,33 @@ export function CharacterModelSection({ entity }: { entity: EntityRef }) {
               className="text-xs text-ui-soft hover:text-ui-ink"
               onClick={() => void select(null)}
             >
-              {t("useWorldDefault")}
+              Use world default
             </Button>
           ) : null}
         </div>
-        <ModelPicker agentId={entity.id} label={t("chatModelFor", { name })} />
+        <ModelPicker agentId={entity.id} label={`Chat model for ${name}`} />
         <p className={HINT}>
           {error && !data
-            ? t("loadError")
+            ? "Couldn't load their model. Reset to the world default to recover."
             : overrides.model
-              ? t("chosenFor", { name })
+              ? `Chosen for ${name}.`
               : data && world.data && data.current !== world.data.current
                 ? // The console's own default, or a model in `openclaw.json`.
-                  t("ownDefault")
-                : t("followsWorldDefault")}
+                  "Its own default."
+                : "Follows the world default."}
         </p>
       </div>
 
       {model && model.thinkingLevels.length >= 2 ? (
         <div className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t("reasoning")}</span>
-          <ThinkingPicker
-            agentId={entity.id}
-            label={t("reasoningFor", { name })}
-          />
+          <span className={LABEL}>Reasoning</span>
+          <ThinkingPicker agentId={entity.id} label={`Reasoning for ${name}`} />
           <p className={HINT}>
             {overrides.thinking
-              ? t("chosenFor", { name })
+              ? `Chosen for ${name}.`
               : worldThinking
-                ? t("followsWorldDefault")
-                : t("followsModelDefault")}
+                ? `Follows the world default.`
+                : "Follows the model's own default."}
           </p>
         </div>
       ) : null}
@@ -90,21 +86,20 @@ export function CharacterModelSection({ entity }: { entity: EntityRef }) {
         className="self-start"
         onClick={() => openSettings("models")}
       >
-        {t("worldDefaults")}
+        World defaults
       </Button>
     </div>
   );
 }
 
 export function CharacterModelSummary({ entity }: { entity: EntityRef }) {
-  const t = useTranslations("characters.settingsFolds.model");
   const { data } = useModels(entity.id);
   if (!data?.current) return null;
   // Outside the catalog the ref is all there is: its last part reads best.
   const known = refName(data.models, data.current);
   const name =
     known === data.current ? (data.current.split("/").pop() ?? known) : known;
-  return <>{data.overrides?.model ? name : t("worldSuffix", { name })}</>;
+  return <>{data.overrides?.model ? name : `${name} (world)`}</>;
 }
 
 function ownSettings(data: ContextSettingsResponse): (keyof ContextSettings)[] {
@@ -124,26 +119,26 @@ function ContextDialog({
   onSave: ReturnType<typeof useContextSettings>["save"];
   onClose: () => void;
 }) {
-  const t = useTranslations("characters.settingsFolds.context");
   const draft = useContextDraft({ data, characterName: name, onSave });
   const formId = useId();
   return (
     <DialogPanel
       size="lg"
       full
-      title={t("dialogTitle", { name })}
-      description={t.rich("dialogDescription", {
-        link: (chunks) => (
+      title={`Memory and context for ${name}`}
+      description={
+        <>
+          Each setting follows the world until you change it here.{" "}
           <a
             href={CONTEXT_DOCS_URL}
             target="_blank"
             rel="noreferrer"
             className="underline underline-offset-4 hover:text-ui-ink"
           >
-            {chunks}
+            How context works
           </a>
-        ),
-      })}
+        </>
+      }
       footer={
         <>
           <DialogClose
@@ -151,7 +146,7 @@ function ContextDialog({
               <Button type="button" tone="soft" disabled={draft.saving} />
             }
           >
-            {t("cancel")}
+            Cancel
           </DialogClose>
           <Button
             type="submit"
@@ -160,7 +155,7 @@ function ContextDialog({
             pending={draft.saving}
             disabled={!draft.dirty}
           >
-            {t("confirm")}
+            Confirm
           </Button>
         </>
       }
@@ -181,22 +176,21 @@ function ContextDialog({
 
 /** Only what differs from the world, so the fold stays short. */
 export function CharacterContextSection({ entity }: { entity: EntityRef }) {
-  const t = useTranslations("characters.settingsFolds.context");
-  const { labelOf, describeOf } = useContextSettingDisplay();
   const character = useCharacter(entity.id);
   const { data, error, save } = useContextSettings(entity.id);
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
   const name = character?.name ?? entity.id;
 
-  if (error) return <Note>{t("loadError", { message: error.message })}</Note>;
-  if (!data) return <Note>{t("loading")}</Note>;
+  if (error)
+    return <Note>{`Couldn't load their settings: ${error.message}`}</Note>;
+  if (!data) return <Note>Loading their settings…</Note>;
   const own = ownSettings(data);
 
   return (
     <div className="flex flex-col gap-3">
       {own.length === 0 ? (
-        <p className={HINT}>{t("followsWorld")}</p>
+        <p className={HINT}>Follows the world's settings.</p>
       ) : (
         <dl className="flex flex-col gap-1.5 text-sm">
           {own.map((key) => (
@@ -204,9 +198,9 @@ export function CharacterContextSection({ entity }: { entity: EntityRef }) {
               key={key}
               className="flex items-baseline justify-between gap-3"
             >
-              <dt className="text-ui-soft">{labelOf(key)}</dt>
+              <dt className="text-ui-soft">{SETTING_LABELS[key]}</dt>
               <dd className="font-semibold text-ui-ink tabular-nums">
-                {describeOf(key, data.effective[key])}
+                {describeSetting(key, data.effective[key])}
               </dd>
             </div>
           ))}
@@ -222,7 +216,7 @@ export function CharacterContextSection({ entity }: { entity: EntityRef }) {
         <DialogTrigger
           render={<Button tone="link" size="sm" className="self-start" />}
         >
-          {t("customize")}
+          Customize
         </DialogTrigger>
         <ContextDialog
           key={session}
@@ -237,9 +231,16 @@ export function CharacterContextSection({ entity }: { entity: EntityRef }) {
 }
 
 export function CharacterContextSummary({ entity }: { entity: EntityRef }) {
-  const t = useTranslations("characters.settingsFolds.context");
   const { data } = useContextSettings(entity.id);
   if (!data) return null;
   const own = ownSettings(data).length;
-  return <>{own === 0 ? t("summaryWorld") : t("summaryOwn", { count: own })}</>;
+  return (
+    <>
+      {own === 0
+        ? "Follows the world"
+        : own === 1
+          ? "1 of their own"
+          : `${own} of their own`}
+    </>
+  );
 }

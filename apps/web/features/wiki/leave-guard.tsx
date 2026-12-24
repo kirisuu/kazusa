@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import { AlertDialog, AlertPanel } from "@/ui/dialog";
 
 /** What can take someone elsewhere: a link, a button, a row of a list. */
@@ -53,7 +52,6 @@ export function useLeaveGuard(dirty: boolean): {
   scope: (element: HTMLElement | null) => void;
   dialog: ReactNode;
 } {
-  const t = useTranslations("wiki");
   const area = useRef<HTMLElement | null>(null);
   const held = useRef<HTMLElement | null>(null);
   const heldAction = useRef<(() => void) | null>(null);
@@ -119,8 +117,8 @@ export function useLeaveGuard(dirty: boolean): {
       >
         <AlertPanel
           danger
-          title={t("leaveGuard.title")}
-          description={t("leaveGuard.description")}
+          title="Discard your changes?"
+          description="They won't be saved."
           onConfirm={() => {
             const leave = held.current;
             const action = heldAction.current;

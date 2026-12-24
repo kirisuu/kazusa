@@ -1,7 +1,5 @@
-import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
 import { StatDefinitionSchema } from "@kazusa/client";
-import en from "@/messages/en.json";
 import {
   EMPTY_DRAFT,
   STAT_EXAMPLES,
@@ -10,56 +8,29 @@ import {
   withLinesKept,
   statsCharactersSee,
   toDraft,
-  type DraftErrorMessages,
 } from "./draft";
-
-const tErrors = createTranslator({
-  locale: "en",
-  messages: en,
-  namespace: "settingsPages.states.errors",
-});
-
-const none = new Set<string>();
-const draftMessages: DraftErrorMessages = {
-  fields: {
-    name: tErrors("name"),
-    description: tErrors("description"),
-    values: tErrors("values"),
-    initial: tErrors("initial"),
-    min: tErrors("min"),
-    max: tErrors("max"),
-    bands: tErrors("bands"),
-    step: tErrors("step"),
-  },
-  nameTaken: tErrors("nameTaken"),
-  nameOutfit: tErrors("nameOutfit"),
-};
 
 describe("state drafts", () => {
   it("every example is a valid state and survives the form", () => {
     for (const { stat } of STAT_EXAMPLES) {
       expect(StatDefinitionSchema.safeParse(stat).success).toBe(true);
-      expect(fromDraft(toDraft(stat), none, draftMessages).stat).toEqual(stat);
+      expect(fromDraft(toDraft(stat)).stat).toEqual(stat);
     }
   });
 
   it("reads lists a line at a time", () => {
-    const { stat } = fromDraft(
-      {
-        ...EMPTY_DRAFT,
-        name: "hp",
-        description: "Health.",
-        kind: "number",
-        min: "0",
-        max: "20",
-        initial: "20",
-        changedBy: "reviewed",
-        bands: "weak: 0\n\n ok : 10: Fine: mostly",
-        step: "2",
-      },
-      none,
-      draftMessages,
-    );
+    const { stat } = fromDraft({
+      ...EMPTY_DRAFT,
+      name: "hp",
+      description: "Health.",
+      kind: "number",
+      min: "0",
+      max: "20",
+      initial: "20",
+      changedBy: "reviewed",
+      bands: "weak: 0\n\n ok : 10: Fine: mostly",
+      step: "2",
+    });
     expect(stat).toMatchObject({
       changedBy: "reviewed",
       bands: [
@@ -85,7 +56,7 @@ describe("state drafts", () => {
       shown: "self",
     });
     // Never a third value called "Nothing weighs on you.".
-    expect(fromDraft(toDraft(mood), none, draftMessages).stat).toMatchObject({
+    expect(fromDraft(toDraft(mood)).stat).toMatchObject({
       values: [
         { name: "calm", description: "Settled. Nothing weighs on you." },
         { name: "down" },
@@ -103,21 +74,17 @@ describe("state drafts", () => {
       changedBy: "character",
       shown: "self",
     });
-    expect(fromDraft(toDraft(coins), none, draftMessages).stat).toEqual(coins);
+    expect(fromDraft(toDraft(coins)).stat).toEqual(coins);
   });
 
   it("keeps colons in what a value means", () => {
-    const { stat } = fromDraft(
-      {
-        ...EMPTY_DRAFT,
-        name: "mood",
-        description: "Mood.",
-        values: "calm: Settled: nothing weighs\ndown",
-        initial: "calm",
-      },
-      none,
-      draftMessages,
-    );
+    const { stat } = fromDraft({
+      ...EMPTY_DRAFT,
+      name: "mood",
+      description: "Mood.",
+      values: "calm: Settled: nothing weighs\ndown",
+      initial: "calm",
+    });
     expect(stat).toMatchObject({
       values: [
         { name: "calm", description: "Settled: nothing weighs" },
@@ -130,7 +97,6 @@ describe("state drafts", () => {
     const { errors } = fromDraft(
       { ...EMPTY_DRAFT, name: "Mood", values: "calm", initial: "" },
       new Set(["Mood"]),
-      draftMessages,
     );
     expect(Object.keys(errors ?? {}).sort()).toEqual([
       "description",
@@ -139,17 +105,13 @@ describe("state drafts", () => {
       "values",
     ]);
     expect(
-      fromDraft(
-        {
-          ...EMPTY_DRAFT,
-          kind: "number",
-          name: "x",
-          description: "y",
-          initial: "",
-        },
-        none,
-        draftMessages,
-      ).errors,
+      fromDraft({
+        ...EMPTY_DRAFT,
+        kind: "number",
+        name: "x",
+        description: "y",
+        initial: "",
+      }).errors,
     ).toHaveProperty("initial");
   });
 
@@ -208,7 +170,7 @@ describe("state drafts", () => {
       shown: "self",
     });
     for (const stat of [choice, number]) {
-      const made = fromDraft(toDraft(stat), none, draftMessages).stat;
+      const made = fromDraft(toDraft(stat)).stat;
       expect(made).not.toEqual(stat);
       expect(withLinesKept(made!, stat)).toEqual(stat);
     }
@@ -222,20 +184,16 @@ describe("state drafts", () => {
       values: [{ name: "calm", description: "" }, { name: "tense" }],
     });
     for (const stat of [bare, blank]) {
-      const made = fromDraft(toDraft(stat), none, draftMessages).stat;
+      const made = fromDraft(toDraft(stat)).stat;
       expect(made).not.toEqual(stat);
       expect(withLinesKept(made!, stat)).toBe(stat);
     }
     // A meaning the form did change is the form's.
     const draft = toDraft(choice);
-    const edited = fromDraft(
-      {
-        ...draft,
-        values: draft.values.replace("Nothing pressing.", "Nothing at all."),
-      },
-      none,
-      draftMessages,
-    ).stat;
+    const edited = fromDraft({
+      ...draft,
+      values: draft.values.replace("Nothing pressing.", "Nothing at all."),
+    }).stat;
     expect(withLinesKept(edited!, choice)).toEqual(edited);
   });
 });

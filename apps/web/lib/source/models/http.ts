@@ -1,5 +1,4 @@
 import {
-  CustomModelsResponseSchema,
   DecisionModelsResponseSchema,
   EmbeddingModelsResponseSchema,
   PictureModelsResponseSchema,
@@ -7,9 +6,6 @@ import {
   ModelsResponseSchema,
   ProviderSummarySchema,
   ProvidersResponseSchema,
-  type CustomModelsPayload,
-  type CustomModelsResponse,
-  type CustomProviderPayload,
   type ProviderKeyPayload,
   type ProviderPausePayload,
   type ProviderSummary,
@@ -91,28 +87,6 @@ export async function saveProviderKey(
     payload,
   );
   return ProviderSummarySchema.parse(data);
-}
-
-/** Adds a provider of the player's own, or changes one. */
-export async function saveCustomProvider(
-  payload: CustomProviderPayload,
-): Promise<ProviderSummary> {
-  const data = await postJson<unknown>(
-    buildUrl("/kazusa/providers/custom"),
-    payload,
-  );
-  return ProviderSummarySchema.parse(data);
-}
-
-/** The models an address serves, before anything is saved. */
-export async function lookUpModels(
-  payload: CustomModelsPayload,
-): Promise<CustomModelsResponse> {
-  const data = await postJson<unknown>(
-    buildUrl("/kazusa/providers/custom/models"),
-    payload,
-  );
-  return CustomModelsResponseSchema.parse(data);
 }
 
 export async function removeProviderKey(

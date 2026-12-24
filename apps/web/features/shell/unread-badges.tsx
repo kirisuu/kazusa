@@ -1,6 +1,5 @@
 "use client";
 
-import { useTranslations } from "use-intl";
 import { useChats } from "@/hooks/use-chats";
 import { useRealtimeStore } from "@/lib/live/realtime-state";
 import { Badge } from "@/ui/list";
@@ -19,13 +18,11 @@ function useUnread(inPerson: boolean): number {
 }
 
 export function TextsBadge() {
-  const t = useTranslations("shell.unread");
   const count = useUnread(false);
-  return count > 0 ? <Badge count={count} label={t("texts")} /> : null;
+  return count > 0 ? <Badge count={count} label="unread" /> : null;
 }
 
 export function TalksBadge() {
-  const t = useTranslations("shell.unread");
   const count = useUnread(true);
-  return count > 0 ? <Badge count={count} label={t("talks")} /> : null;
+  return count > 0 ? <Badge count={count} label="unheard" /> : null;
 }

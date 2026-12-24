@@ -5,7 +5,6 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/core";
 import { z } from "zod";
 import {
   ChatSettingsPayloadSchema,
-  ChatTypeSchema,
   OpenGroupPayloadSchema,
   SentPictureSendPayloadSchema,
   type Agent,
@@ -61,14 +60,12 @@ const LIST = z.string().transform((value) => value.split(",").filter(Boolean));
  * `GET /kazusa/observe/chats`: chats by `ids`, the talks going on now
  * (`type=huddle`), or a page of text chats (`type=text`, the default), newest
  * first, after the `before` cursor. Filters, all optional and all applied:
- * `kind` narrows texts to direct or group chats, `member` is in it, one of
- * `anyOf` is, and `query` is in its title or latest line, or one of `named`
- * (the people a client found by that query) is in it.
+ * `member` is in it, one of `anyOf` is, and `query` is in its title or latest
+ * line, or one of `named` (the people a client found by that query) is in it.
  */
 const OBSERVED_CHATS = z.object({
   ids: LIST.optional(),
   type: z.enum(["text", "huddle"]).optional(),
-  kind: ChatTypeSchema.exclude(["huddle"]).optional(),
   member: z.string().min(1).optional(),
   anyOf: LIST.optional(),
   query: z.string().optional(),
@@ -84,7 +81,6 @@ function matchesObserved(
   { chat, members, latest }: ObservedConversation,
   query: ObservedChatsQuery,
 ): boolean {
-  if (query.kind && chat.kind !== query.kind) return false;
   if (query.member && !members.includes(query.member)) return false;
   if (query.anyOf && !members.some((id) => query.anyOf?.includes(id)))
     return false;

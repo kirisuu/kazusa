@@ -2,9 +2,7 @@
 import { createElement, StrictMode, type ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { SWRConfig } from "swr";
-import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { messagesFor } from "../lib/i18n/messages";
 import type {
   Chat,
   ChatMessage,
@@ -98,25 +96,20 @@ const wrapperOn = (cache?: Map<string, unknown>) =>
     return createElement(
       StrictMode,
       null,
-      createElement(IntlProvider, {
-        locale: "en",
-        messages: messagesFor("en"),
-        timeZone: "UTC",
-        children: createElement(
-          SWRConfig,
-          {
-            value: {
-              provider: () => cache ?? new Map(),
-              dedupingInterval: 0,
-              errorRetryCount: 0,
-            },
+      createElement(
+        SWRConfig,
+        {
+          value: {
+            provider: () => cache ?? new Map(),
+            dedupingInterval: 0,
+            errorRetryCount: 0,
           },
-          createElement(SourcesProvider, {
-            fallback: null,
-            children: createElement(RealtimeProvider, { children }),
-          }),
-        ),
-      }),
+        },
+        createElement(SourcesProvider, {
+          fallback: null,
+          children: createElement(RealtimeProvider, { children }),
+        }),
+      ),
     );
   };
 const wrapper = wrapperOn();

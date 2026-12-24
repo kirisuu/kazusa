@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "@/ui/toast";
 import useSWR from "swr";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useRealtimeStore } from "@/lib/live/realtime-state";
 import { useSources } from "@/lib/source/provider";
@@ -18,12 +18,14 @@ import {
   StatusDot,
   type StatusTone,
 } from "@/ui/settings";
-import { toast } from "@/ui/toast";
 
-const LOCAL_GATEWAY_URL = "http://127.0.0.1:18789";
-const TOKEN_VAR = "OPENCLAW_GATEWAY_TOKEN";
-const ENV_PATH = "apps/kazusa/world/.state/.env";
-const CODE_CLASS = "font-[ui-monospace,monospace] text-xs text-ui-ink";
+const STREAM_LABELS = {
+  open: "Connected",
+  connecting: "Reconnecting…",
+  error: "Offline",
+} as const;
+
+const TOKEN_HINT = "OPENCLAW_GATEWAY_TOKEN in apps/kazusa/world/.state/.env";
 
 interface ConnectionInfo {
   readonly url: string;
@@ -32,24 +34,21 @@ interface ConnectionInfo {
   readonly isDefault: boolean;
 }
 
-async function fetchConnection(fallbackError: string): Promise<ConnectionInfo> {
+async function fetchConnection(): Promise<ConnectionInfo> {
   const response = await fetch("/connection", { cache: "no-store" });
   const body = (await response.json().catch(() => null)) as
     (ConnectionInfo & { error?: string }) | null;
   if (!response.ok || !body) {
-    throw new Error(body?.error ?? fallbackError);
+    throw new Error(body?.error ?? "Couldn't read connection settings.");
   }
   return body;
 }
 
-async function sendConnection(
-  payload: {
-    url?: string;
-    token?: string;
-    reset?: boolean;
-  },
-  fallbackError: string,
-): Promise<ConnectionInfo> {
+async function sendConnection(payload: {
+  url?: string;
+  token?: string;
+  reset?: boolean;
+}): Promise<ConnectionInfo> {
   const response = await fetch("/connection", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -58,16 +57,12 @@ async function sendConnection(
   const body = (await response.json().catch(() => null)) as
     (ConnectionInfo & { error?: string }) | null;
   if (!response.ok || !body) {
-    throw new Error(body?.error ?? fallbackError);
+    throw new Error(body?.error ?? "Couldn't save connection settings.");
   }
   return body;
 }
 
-async function sendOwner(
-  method: "POST" | "DELETE",
-  fallbackError: string,
-  token?: string,
-) {
+async function sendOwner(method: "POST" | "DELETE", token?: string) {
   const response = await fetch("/owner", {
     method,
     headers: { "Content-Type": "application/json" },
@@ -77,15 +72,14 @@ async function sendOwner(
   const body = (await response?.json().catch(() => null)) as {
     error?: string;
   } | null;
-  throw new Error(body?.error ?? fallbackError);
+  throw new Error(body?.error ?? "Couldn't reach Kazusa. Try again.");
 }
 
 function RemoteGatewaySection() {
-  const t = useTranslations("settingsPages.connection");
   const { isLocal } = useAccess();
   const { data, error, mutate } = useSWR<ConnectionInfo, Error>(
     isLocal ? "kazusa/connection" : null,
-    () => fetchConnection(t("errors.readFailed")),
+    fetchConnection,
     { revalidateOnFocus: false },
   );
   const [urlDraft, setUrlDraft] = useState<string | null>(null);
@@ -109,18 +103,15 @@ function RemoteGatewaySection() {
     setSaving(true);
     setFormError(undefined);
     try {
-      const saved = await sendConnection(
-        {
-          url,
-          ...(token.trim() ? { token: token.trim() } : {}),
-        },
-        t("errors.saveFailed"),
-      );
+      const saved = await sendConnection({
+        url,
+        ...(token.trim() ? { token: token.trim() } : {}),
+      });
       await mutate(saved, { revalidate: false });
       setUrlDraft(null);
       setToken("");
-      toast.success(t("remote.savedToast"), {
-        description: t("remote.reloadingDescription"),
+      toast.success("Gateway target saved", {
+        description: "Reloading to connect…",
       });
       window.location.reload();
     } catch (caught) {
@@ -134,15 +125,12 @@ function RemoteGatewaySection() {
     setResetting(true);
     setFormError(undefined);
     try {
-      const saved = await sendConnection(
-        { reset: true },
-        t("errors.saveFailed"),
-      );
+      const saved = await sendConnection({ reset: true });
       await mutate(saved, { revalidate: false });
       setUrlDraft(null);
       setToken("");
-      toast.success(t("remote.restoredToast"), {
-        description: t("remote.reloadingDescription"),
+      toast.success("Restored local Gateway", {
+        description: "Reloading to connect…",
       });
       window.location.reload();
     } catch (caught) {
@@ -153,11 +141,11 @@ function RemoteGatewaySection() {
 
   return (
     <SettingsSection
-      title={t("remote.title")}
-      description={t("remote.description")}
+      title="OpenClaw Gateway target"
+      description="Point this web client at your local Gateway or a remote OpenClaw server. Saved in .env.local on this machine."
     >
       {error && !data ? (
-        <Callout tone="danger" title={t("remote.loadErrorTitle")}>
+        <Callout tone="danger" title="Couldn't load Gateway target">
           {error.message}
         </Callout>
       ) : null}
@@ -168,21 +156,21 @@ function RemoteGatewaySection() {
         noValidate
       >
         <TextField
-          label={t("remote.urlLabel")}
+          label="Gateway URL"
           type="url"
           inputMode="url"
           mono
-          placeholder={data?.defaultUrl ?? LOCAL_GATEWAY_URL}
+          placeholder={data?.defaultUrl ?? "http://127.0.0.1:18789"}
           value={url}
           disabled={!data || saving || resetting}
           onChange={(event) => {
             setUrlDraft(event.target.value);
             setFormError(undefined);
           }}
-          description={t("remote.urlDescription")}
+          description="Use http://127.0.0.1:18789 for this computer, or your remote Tailscale / HTTPS / tunneled Gateway URL."
         />
         <PasswordField
-          label={t("remote.tokenLabel")}
+          label="Gateway token"
           value={token}
           disabled={!data || saving || resetting}
           onValueChange={(next) => {
@@ -191,10 +179,10 @@ function RemoteGatewaySection() {
           }}
           placeholder={
             data?.hasToken
-              ? t("remote.tokenPlaceholderSaved")
-              : t("remote.tokenPlaceholderEmpty")
+              ? "Token saved (leave blank to keep)"
+              : "Paste Gateway token"
           }
-          description={t("remote.tokenDescription")}
+          description="Kept only on this server in .env.local and never sent to browsers."
         />
         {formError ? (
           <p role="alert" className="text-xs font-semibold text-ui-danger">
@@ -209,7 +197,7 @@ function RemoteGatewaySection() {
             pending={saving}
             disabled={!data || !dirty || resetting}
           >
-            {t("remote.saveAndConnect")}
+            Save and connect
           </Button>
           {canReset ? (
             <Button
@@ -220,27 +208,38 @@ function RemoteGatewaySection() {
               disabled={saving}
               onClick={() => void handleReset()}
             >
-              {t("remote.resetToLocal")}
+              Reset to local
             </Button>
           ) : null}
         </div>
       </form>
 
       <Folds>
-        <Fold value="remote-guide" title={t("remote.guideTitle")}>
+        <Fold value="remote-guide" title="Connecting to a remote OpenClaw">
           <ol className="ms-5 flex list-decimal flex-col gap-1.5 leading-relaxed text-ui-soft">
             <li>
-              {t.rich("remote.guideStep1", {
-                code: (chunks) => <code className={CODE_CLASS}>{chunks}</code>,
-              })}
+              Reach the remote Gateway over a private network or tunnel, such as
+              Tailscale Serve or{" "}
+              <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+                ssh -N -L 18789:127.0.0.1:18789 user@host
+              </code>
+              .
             </li>
             <li>
-              {t.rich("remote.guideStep2", {
-                code: (chunks) => <code className={CODE_CLASS}>{chunks}</code>,
-                path: (chunks) => <code className={CODE_CLASS}>{chunks}</code>,
-              })}
+              Copy{" "}
+              <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+                OPENCLAW_GATEWAY_TOKEN
+              </code>{" "}
+              from the remote host&apos;s{" "}
+              <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+                apps/kazusa/world/.state/.env
+              </code>
+              .
             </li>
-            <li>{t("remote.guideStep3")}</li>
+            <li>
+              Paste the URL and token above, then click Save and connect.
+              Changes apply without restarting.
+            </li>
           </ol>
         </Fold>
       </Folds>
@@ -249,7 +248,6 @@ function RemoteGatewaySection() {
 }
 
 function OwnerSignInSection() {
-  const t = useTranslations("settingsPages.connection");
   const { access, isOwner } = useAccess();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -260,8 +258,8 @@ function OwnerSignInSection() {
   if (isOwner) {
     return (
       <SettingsSection
-        title={t("owner.accessTitle")}
-        description={t("owner.accessDescription")}
+        title="Owner access"
+        description="This browser is signed in as the owner."
       >
         <div className="flex flex-col items-start gap-2">
           <Button
@@ -271,7 +269,7 @@ function OwnerSignInSection() {
             onClick={() => {
               setBusy(true);
               setError(undefined);
-              void sendOwner("DELETE", t("errors.ownerReachFailed")).then(
+              void sendOwner("DELETE").then(
                 () => window.location.reload(),
                 (err: unknown) => {
                   setError(err instanceof Error ? err.message : String(err));
@@ -280,7 +278,7 @@ function OwnerSignInSection() {
               );
             }}
           >
-            {t("owner.signOut")}
+            Sign out
           </Button>
           {error ? (
             <p role="alert" className="text-xs font-semibold text-ui-danger">
@@ -294,11 +292,8 @@ function OwnerSignInSection() {
 
   return (
     <SettingsSection
-      title={t("owner.signInTitle")}
-      description={t("owner.signInDescription", {
-        tokenVar: TOKEN_VAR,
-        envPath: ENV_PATH,
-      })}
+      title="Owner sign-in"
+      description={`You're viewing this world. To play and change settings, sign in with ${TOKEN_HINT}.`}
     >
       <form
         className="flex flex-col gap-3 rounded-2xl bg-ui-ground p-4 inset-ring inset-ring-ui-line"
@@ -307,7 +302,7 @@ function OwnerSignInSection() {
           if (!token.trim() || busy) return;
           setBusy(true);
           setError(undefined);
-          void sendOwner("POST", t("errors.ownerReachFailed"), token).then(
+          void sendOwner("POST", token).then(
             () => window.location.reload(),
             (err: unknown) => {
               setError(err instanceof Error ? err.message : String(err));
@@ -317,9 +312,9 @@ function OwnerSignInSection() {
         }}
       >
         <PasswordField
-          label={t("owner.tokenLabel")}
+          label="Owner Gateway token"
           autoComplete="current-password"
-          placeholder={t("owner.tokenPlaceholder")}
+          placeholder="Paste Gateway token"
           value={token}
           disabled={busy}
           error={error}
@@ -336,7 +331,7 @@ function OwnerSignInSection() {
             pending={busy}
             disabled={!token.trim()}
           >
-            {t("owner.signIn")}
+            Sign in
           </Button>
         </div>
       </form>
@@ -345,13 +340,12 @@ function OwnerSignInSection() {
 }
 
 export function ConnectionSettings() {
-  const t = useTranslations("settingsPages.connection");
   const status = useRealtimeStore((state) => state.status);
   const { reachable, backendError, retryBackend } = useSources();
   const { isLocal } = useAccess();
   const { data } = useSWR<ConnectionInfo>(
     isLocal ? "kazusa/connection" : null,
-    () => fetchConnection(t("errors.readFailed")),
+    fetchConnection,
     { revalidateOnFocus: false },
   );
 
@@ -362,17 +356,20 @@ export function ConnectionSettings() {
       ? "ok"
       : "pending";
   const statusLabel = !reachable
-    ? t("status.unreachable")
-    : t(`status.${status}`);
+    ? "Can't reach the server"
+    : STREAM_LABELS[status];
   const detail =
     !reachable && backendError
       ? backendError.message
       : data?.url
-        ? t("detail.proxying", { url: data.url })
-        : t("detail.sameOrigin");
+        ? `Proxying through this app to ${data.url}`
+        : "Same-origin proxy";
 
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="Connection"
+      description="Your browser talks to this proxy; Gateway credentials stay on the server."
+    >
       <SettingsGroup>
         <SettingsRow
           icon={<StatusDot tone={tone} />}
@@ -385,7 +382,7 @@ export function ConnectionSettings() {
           action={
             down ? (
               <Button size="sm" tone="soft" onClick={retryBackend}>
-                {t("retry")}
+                Retry
               </Button>
             ) : null
           }

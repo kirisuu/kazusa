@@ -53,7 +53,7 @@ import {
   type ConversationSource,
   type Stimulus,
 } from "./types.ts";
-import { BrainSlots, headStartMs } from "./brain-slots.ts";
+import { BrainSlots } from "./brain-slots.ts";
 import { openTaskStore } from "../taskman/store.ts";
 import {
   bundledSkillText,
@@ -608,11 +608,6 @@ export class Perception {
           burst.text = `${burst.text}\n${stimulus.text}`;
           burst.burstKeys = [...(burst.burstKeys ?? []), stimulusKey(stimulus)];
           burst.burstAt = stimulus.timestamp;
-          // A player can take the sender over mid-burst.
-          if (stimulus.byPlayer) {
-            burst.byPlayer = true;
-            burst.oneToOne = stimulus.oneToOne === true;
-          }
         } else state.pending.push(stimulus);
         pendingCount = state.pending.filter(
           (item) => !item.action && !inCustody(state).has(stimulusKey(item)),
@@ -1254,25 +1249,10 @@ export class Perception {
     return selected;
   }
 
-  /**
-   * A batch in the order given. What doesn't fit is never what a player said
-   * while anything else could wait instead: it may be why this turn came
-   * early.
-   */
-  private batchWithPlayers(items: PendingItem[]): PendingItem[] {
-    const chosen = new Set(
-      this.batch([
-        ...items.filter((item) => item.byPlayer),
-        ...items.filter((item) => !item.byPlayer),
-      ]),
-    );
-    return items.filter((item) => chosen.has(item));
-  }
-
   /** A batch with the steer queue taken first, in the order they came. */
   private batchUrgentFirst(items: PendingItem[]): PendingItem[] {
     const chosen = new Set(
-      this.batchWithPlayers([
+      this.batch([
         ...items.filter((item) => item.action === "STEER"),
         ...items.filter((item) => item.action !== "STEER"),
       ]),
@@ -1658,14 +1638,11 @@ export class Perception {
             !item.reviewAfterRun &&
             !current.some((entry) => stimulusKey(entry) === stimulusKey(item)),
         );
-        const admitted = this.batchWithPlayers([
+        const admitted = this.batch([
           ...current,
           ...approved.filter((item) => item.action === "STEER"),
           ...approved.filter((item) => item.action !== "STEER"),
         ]);
-        // Left out for a player's line: judged already, so it waits its turn.
-        for (const item of current)
-          if (!admitted.includes(item)) item.action = "QUEUE_NEXT";
         if (!systemAgent && !this.takeSlot(agentId, admitted)) {
           await this.save(agentId, state);
           return;
@@ -2004,7 +1981,7 @@ export class Perception {
    * unreserved, so the turn built when their slot opens can include it.
    */
   private takeSlot(agentId: string, admitted: PendingItem[]): boolean {
-    const onGrant = (): void => {
+    const held = this.slots.acquire(agentId, this.brainLimit(), () => {
       const host = this.host();
       inBackground(
         host.deps.api,
@@ -2021,15 +1998,7 @@ export class Perception {
           host.warn(error);
         },
       );
-    };
-    const held = this.slots.acquire(
-      agentId,
-      this.brainLimit(),
-      onGrant,
-      this.slots.playersFirst(this.config.answerPlayersFirst)
-        ? headStartMs(admitted)
-        : 0,
-    );
+    });
     if (!held) for (const item of admitted) item.action ??= "QUEUE_NEXT";
     return held;
   }

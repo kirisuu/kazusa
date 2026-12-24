@@ -3,7 +3,6 @@
 import { parseAsString, useQueryStates } from "nuqs";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useTranslations } from "use-intl";
 import type { WorldMeta } from "@kazusa/client";
 import type { WorldDownload } from "@/lib/run-script";
 import { useAccess } from "@/hooks/use-access";
@@ -29,13 +28,12 @@ export function useWorldUpdate(): {
   readonly asking: boolean;
   readonly ask: () => Promise<void>;
 } {
-  const t = useTranslations("hooks.worldUpdate");
   const { world, operator } = useSources();
   const update = world?.update;
   const systemAgent = world?.console?.member;
   const { byId } = useCharacters();
   const character = systemAgent ? byId.get(systemAgent) : undefined;
-  const admin = character?.name ?? t("fallbackAdmin");
+  const admin = character?.name ?? "your admin";
   const { canMaintain } = useAccess();
   const { mutate } = useSWRConfig();
   const [, setParams] = useQueryStates({
@@ -87,14 +85,11 @@ export interface WorldCommit {
 }
 
 /** What to call a version: its number, else its commit's short id. */
-export function versionLabel(
-  version: {
-    readonly commit?: string | null;
-    readonly version?: string | null;
-  },
-  unknown: string,
-): string {
-  return version.version ?? version.commit?.slice(0, 7) ?? unknown;
+export function versionLabel(version: {
+  readonly commit?: string | null;
+  readonly version?: string | null;
+}): string {
+  return version.version ?? version.commit?.slice(0, 7) ?? "Unknown";
 }
 
 /** The first line of a release's notes: the reason to take it. */
@@ -141,10 +136,7 @@ const WORLD_CHECK_KEY = "update/world";
 const BACKGROUND_CHECK_MS = 60 * 60_000;
 const DOWNLOADING_CHECK_MS = 1_000;
 
-async function fetchWorldCheck(
-  fresh: boolean,
-  fallbackError: string,
-): Promise<WorldCheck> {
+async function fetchWorldCheck(fresh: boolean): Promise<WorldCheck> {
   const response = await fetch(
     fresh ? "/update/world?fresh=1" : "/update/world",
     { cache: "no-store" },
@@ -152,7 +144,8 @@ async function fetchWorldCheck(
   const body = (await response.json().catch(() => ({}))) as WorldCheck & {
     error?: string;
   };
-  if (!response.ok) throw new Error(body.error ?? fallbackError);
+  if (!response.ok)
+    throw new Error(body.error ?? "Couldn't check for a new version.");
   return body;
 }
 
@@ -166,7 +159,7 @@ export function recheckWorld({
   mutate,
 }: Pick<ReturnType<typeof useSWRConfig>, "cache" | "mutate">): void {
   if (cache.get(WORLD_CHECK_KEY) === undefined) return;
-  void mutate(WORLD_CHECK_KEY, fetchWorldCheck(true, ""), {
+  void mutate(WORLD_CHECK_KEY, fetchWorldCheck(true), {
     revalidate: false,
   }).catch(() => undefined);
 }
@@ -178,13 +171,12 @@ export function recheckWorld({
  * (the local owner): nobody else is asked or told.
  */
 export function useWorldCheck() {
-  const t = useTranslations("hooks.worldUpdate");
   const { canMaintain } = useAccess();
   const { world, worldResource } = useSources();
   const enabled = canMaintain && Boolean(world?.package);
   const resource = useSWR<WorldCheck, Error>(
     enabled ? WORLD_CHECK_KEY : null,
-    () => fetchWorldCheck(false, t("checkError")),
+    () => fetchWorldCheck(false),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
@@ -202,9 +194,7 @@ export function useWorldCheck() {
   async function check() {
     setChecking(true);
     try {
-      await resource.mutate(fetchWorldCheck(true, t("checkError")), {
-        revalidate: false,
-      });
+      await resource.mutate(fetchWorldCheck(true), { revalidate: false });
     } finally {
       setChecking(false);
     }
@@ -216,7 +206,7 @@ export function useWorldCheck() {
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
       };
-      throw new Error(body.error ?? t("downloadError"));
+      throw new Error(body.error ?? "Couldn't start the download.");
     }
     await resource.mutate();
   }

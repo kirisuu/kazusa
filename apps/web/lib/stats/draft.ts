@@ -92,11 +92,9 @@ export function withLinesKept(
   stat: StatDefinition,
   opened: StatDefinition | undefined,
 ): StatDefinition {
-  const reparsed = opened ? parseDraft(toDraft(opened)) : undefined;
   if (
     opened &&
-    reparsed?.success &&
-    JSON.stringify(reparsed.data) === JSON.stringify(stat)
+    JSON.stringify(fromDraft(toDraft(opened)).stat) === JSON.stringify(stat)
   )
     return opened;
   const kept = <T extends { name: string; description?: string }>(
@@ -156,13 +154,14 @@ export type DraftResult =
   /** By field of the form; `""` for what belongs to none. */
   | { readonly stat?: undefined; readonly errors: Record<string, string> };
 
-export interface DraftErrorMessages {
-  readonly fields: Readonly<Record<string, string>>;
-  readonly nameTaken: string;
-  readonly nameOutfit: string;
-}
-
-function parseDraft(draft: StatDraft) {
+/**
+ * The state a draft describes, or what is wrong with it. `taken` are the names
+ * other states already have.
+ */
+export function fromDraft(
+  draft: StatDraft,
+  taken: ReadonlySet<string> = new Set(),
+): DraftResult {
   const common = {
     name: draft.name.trim(),
     description: draft.description.trim(),
@@ -175,7 +174,7 @@ function parseDraft(draft: StatDraft) {
     min: number(min ?? ""),
     ...(description ? { description } : {}),
   }));
-  return StatDefinitionSchema.safeParse(
+  const parsed = StatDefinitionSchema.safeParse(
     draft.kind === "choice"
       ? {
           ...common,
@@ -196,31 +195,33 @@ function parseDraft(draft: StatDraft) {
           ...(draft.step.trim() ? { step: number(draft.step) } : {}),
         },
   );
-}
-
-/**
- * The state a draft describes, or what is wrong with it. `taken` are the names
- * other states already have.
- */
-export function fromDraft(
-  draft: StatDraft,
-  taken: ReadonlySet<string>,
-  messages: DraftErrorMessages,
-): DraftResult {
-  const name = draft.name.trim();
-  const parsed = parseDraft(draft);
   const errors: Record<string, string> = {};
   if (!parsed.success)
     for (const issue of parsed.error.issues) {
       const field = String(issue.path[0] ?? "");
-      errors[field] ??= messages.fields[field] ?? issue.message;
+      errors[field] ??= MESSAGES[field] ?? issue.message;
     }
-  if (taken.has(name)) errors.name = messages.nameTaken;
-  if (name === OUTFIT) errors.name = messages.nameOutfit;
+  if (taken.has(common.name)) errors.name = "Another state has this name.";
+  if (common.name === OUTFIT)
+    errors.name =
+      "Outfit is built in: every character with outfits already has it.";
   return Object.keys(errors).length || !parsed.success
     ? { errors }
     : { stat: parsed.data };
 }
+
+/** Said in the form's terms, where the schema's own words would not help. */
+const MESSAGES: Record<string, string> = {
+  name: "Lowercase letters, digits and _, starting with a letter.",
+  description: "Say what this state is.",
+  values: "Give at least two different values, one per line.",
+  initial: "Start at one of the values, or a number in range.",
+  min: "A number.",
+  max: "A number above the minimum.",
+  bands:
+    "One per line as `name: from`, lowest first, the first from the minimum and none above the maximum.",
+  step: "A number above 0.",
+};
 
 /**
  * Whether the state a form was opened on is still as the form found it. A form

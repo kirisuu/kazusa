@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type AnimationEvent } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacter } from "@/hooks/use-characters";
 import { usePortraits } from "@/hooks/use-scene";
 import { useWornOutfit } from "@/hooks/use-stats";
@@ -73,7 +72,6 @@ export function SceneFigure({
   sceneHeight?: number;
   framing: Framing;
 }) {
-  const t = useTranslations("world.scene");
   const { id, presence } = figure;
   const name = useCharacter(id)?.name ?? id;
   // SWR re-renders only for the fields read here.
@@ -142,11 +140,7 @@ export function SceneFigure({
       >
         <img
           src={portrait.url}
-          alt={
-            mood && mood !== NEUTRAL_MOOD
-              ? t("figureAltMood", { name, mood })
-              : name
-          }
+          alt={mood && mood !== NEUTRAL_MOOD ? `${name}, ${mood}` : name}
           draggable={false}
           onError={() => setBroken(portrait.url)}
           className={cx(

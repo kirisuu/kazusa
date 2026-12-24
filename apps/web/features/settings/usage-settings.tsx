@@ -3,7 +3,6 @@
 import type { UsageResponse } from "@kazusa/client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
 import { useUsage } from "@/hooks/use-brain";
 import { useCharacters } from "@/hooks/use-characters";
 import { useSelection } from "@/hooks/use-selection";
@@ -25,11 +24,11 @@ import { Tooltip } from "@/ui/tooltip";
 import { Unavailable } from "./unavailable";
 
 const RANGES = [
-  { days: "1", key: "today" },
-  { days: "7", key: "7d" },
-  { days: "30", key: "30d" },
-  { days: "90", key: "90d" },
-  { days: "3650", key: "all" },
+  { days: "1", label: "Today" },
+  { days: "7", label: "7d" },
+  { days: "30", label: "30d" },
+  { days: "90", label: "90d" },
+  { days: "3650", label: "All" },
 ] as const;
 
 const ROW_HEIGHT = 60;
@@ -57,7 +56,6 @@ function StatTile({
 }
 
 function DailyChart({ daily }: { daily: UsageResponse["daily"] }) {
-  const t = useTranslations("settingsPages.usage.daily");
   const peak = Math.max(...daily.map((day) => day.tokens), 1);
   return (
     <>
@@ -68,11 +66,7 @@ function DailyChart({ daily }: { daily: UsageResponse["daily"] }) {
         {daily.map((day) => (
           <Tooltip
             key={day.date}
-            label={t("tooltip", {
-              date: day.date,
-              tokens: formatTokens(day.tokens),
-              cost: formatCost(day.cost),
-            })}
+            label={`${day.date}: ${formatTokens(day.tokens)} tokens · ${formatCost(day.cost)}`}
           >
             <div className="group flex h-full max-w-8 min-w-0 flex-1 items-end">
               <div
@@ -84,7 +78,7 @@ function DailyChart({ daily }: { daily: UsageResponse["daily"] }) {
         ))}
       </div>
       <table className="sr-only">
-        <caption>{t("tableCaption")}</caption>
+        <caption>Tokens per day</caption>
         <tbody>
           {daily.map((day) => (
             <tr key={day.date}>
@@ -100,7 +94,6 @@ function DailyChart({ daily }: { daily: UsageResponse["daily"] }) {
 }
 
 function ByCharacter({ report }: { report: UsageResponse }) {
-  const t = useTranslations("settingsPages.usage.byCharacter");
   const { byId } = useCharacters();
   const [selection, select] = useSelection();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -120,7 +113,7 @@ function ByCharacter({ report }: { report: UsageResponse }) {
   const peak = rows[0]?.totals.totalTokens || 1;
 
   if (rows.length === 0) {
-    return <Note>{t("empty")}</Note>;
+    return <Note>No character has used any tokens in this range.</Note>;
   }
 
   return (
@@ -180,8 +173,6 @@ function ByCharacter({ report }: { report: UsageResponse }) {
 }
 
 export function UsageSettings() {
-  const t = useTranslations("settingsPages.usage");
-  const locale = useLocale();
   const { resolved } = useSources();
   const [days, setDays] = useState("30");
   const {
@@ -195,8 +186,11 @@ export function UsageSettings() {
 
   if (resolved.usage !== "live") {
     return (
-      <SettingsPage title={t("title")} description={t("description")}>
-        <Unavailable requires={["usage"]} title={t("unavailableTitle")} />
+      <SettingsPage
+        title="Usage"
+        description="All model calls by real day. Costs are estimates."
+      >
+        <Unavailable requires={["usage"]} title="Usage needs a live Gateway" />
       </SettingsPage>
     );
   }
@@ -206,37 +200,40 @@ export function UsageSettings() {
     report?.byModel.filter((entry) => entry.totals.totalTokens > 0) ?? [];
 
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="Usage"
+      description="All model calls by real day. Costs are estimates."
+    >
       <SettingsSection
-        title={t("tokensUsedTitle")}
+        title="Tokens used"
         action={
           <Segmented
-            aria-label={t("dateRangeAriaLabel")}
+            aria-label="Date range"
             value={days}
             onValueChange={(next) => next && setDays(next)}
           >
             {RANGES.map((range) => (
               <SegmentedItem key={range.days} value={range.days}>
-                {t(`ranges.${range.key}`)}
+                {range.label}
               </SegmentedItem>
             ))}
           </Segmented>
         }
       >
         {error && !report ? (
-          <Callout tone="danger" title={t("loadErrorTitle")}>
+          <Callout tone="danger" title="Couldn't read usage">
             {error.message}
           </Callout>
         ) : isLoading && !report ? (
-          <Note>{t("loading")}</Note>
+          <Note>Loading usage…</Note>
         ) : report ? (
           <>
             {report.partial ? (
               <Callout
                 title={
                   settling
-                    ? t("partial.settlingTitle")
-                    : t("partial.incompleteTitle")
+                    ? "Still reading usage history…"
+                    : "History is incomplete"
                 }
                 action={
                   settling ? null : (
@@ -246,48 +243,41 @@ export function UsageSettings() {
                       pending={isValidating}
                       onClick={() => void refresh()}
                     >
-                      {t("partial.refresh")}
+                      Refresh
                     </Button>
                   )
                 }
               >
                 {settling
-                  ? t("partial.settlingBody")
-                  : t("partial.incompleteBody")}
+                  ? "Totals may grow as remaining logs load."
+                  : "OpenClaw couldn't read all of its history yet, so these totals may be low."}
               </Callout>
             ) : null}
 
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               <StatTile
-                label={t("tiles.totalTokens")}
+                label="Total tokens"
                 value={formatTokens(report.totals.totalTokens)}
-                note={t("tiles.totalTokensNote", {
-                  input: formatTokens(report.totals.input),
-                  output: formatTokens(report.totals.output),
-                })}
+                note={`${formatTokens(report.totals.input)} in · ${formatTokens(report.totals.output)} out`}
               />
               <StatTile
-                label={t("tiles.cachedTokens")}
+                label="Cached tokens"
                 value={formatTokens(report.totals.cacheRead)}
-                note={t("tiles.cachedTokensNote", {
-                  written: formatTokens(report.totals.cacheWrite),
-                })}
+                note={`${formatTokens(report.totals.cacheWrite)} written`}
               />
               <StatTile
-                label={t("tiles.estimatedCost")}
+                label="Estimated cost"
                 value={formatCost(report.totals.totalCost)}
                 note={
                   missing > 0
-                    ? t("tiles.missingPriceNote", { count: missing })
+                    ? `${missing} ${missing === 1 ? "call" : "calls"} without a price`
                     : undefined
                 }
               />
               <StatTile
-                label={t("tiles.sessions")}
-                value={report.sessionCount.toLocaleString(locale)}
-                note={t("tiles.toolCallsNote", {
-                  count: report.messages.toolCalls,
-                })}
+                label="Sessions"
+                value={report.sessionCount.toLocaleString()}
+                note={`${report.messages.toolCalls.toLocaleString()} tool calls`}
               />
             </div>
 
@@ -301,15 +291,15 @@ export function UsageSettings() {
       {report ? (
         <>
           <SettingsSection
-            title={t("byCharacter.title")}
-            description={t("byCharacter.description")}
+            title="By character"
+            description="Sorted by most tokens used. Pick someone to open them in the details panel."
           >
             <ByCharacter report={report} />
           </SettingsSection>
 
-          <SettingsSection title={t("byModel.title")}>
+          <SettingsSection title="By model">
             {models.length === 0 ? (
-              <Note>{t("byModel.empty")}</Note>
+              <Note>No model calls in this range.</Note>
             ) : (
               <SettingsGroup>
                 {models.map((entry) => (
@@ -319,14 +309,12 @@ export function UsageSettings() {
                       <span className="font-[ui-monospace,monospace] text-xs font-semibold">
                         {[entry.provider, entry.model]
                           .filter(Boolean)
-                          .join("/") || t("byModel.unknownModel")}
+                          .join("/") || "Unknown model"}
                       </span>
                     }
                     action={
                       <div className="flex items-center gap-3 font-[ui-monospace,monospace] text-xs tabular-nums">
-                        <span className="text-ui-soft">
-                          {t("byModel.callsCount", { count: entry.count })}
-                        </span>
+                        <span className="text-ui-soft">{`${entry.count.toLocaleString()} ${entry.count === 1 ? "call" : "calls"}`}</span>
                         <span className="w-14 text-end font-semibold text-ui-ink">
                           {formatTokens(entry.totals.totalTokens)}
                         </span>

@@ -3,7 +3,6 @@
 import type { WikiListItem } from "@kazusa/client";
 import { parseAsString, useQueryStates } from "nuqs";
 import type { ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import { isCast, useCharacters } from "@/hooks/use-characters";
 import { usePageLookup } from "@/hooks/use-wiki";
 import { charactersParsers, profilePatch } from "../characters/search-params";
@@ -54,7 +53,6 @@ export function WikiLink({
   id: string;
   words?: string | undefined;
 }) {
-  const t = useTranslations("wiki");
   const lookup = usePageLookup();
   const target = usePageTarget();
   const page = lookup(id);
@@ -63,7 +61,7 @@ export function WikiLink({
     return (
       <span
         className="text-ui-soft underline decoration-ui-line decoration-dotted underline-offset-3"
-        title={t("links.missingPage", { id })}
+        title={`No page called ${id} yet`}
       >
         {label}
       </span>

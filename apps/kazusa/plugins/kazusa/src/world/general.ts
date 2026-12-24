@@ -71,7 +71,6 @@ export function generalOf(
     description: world.description ?? "",
     ...(world.version ? { version: world.version } : {}),
     systemAgent: inCast(kazusa.systemAgent),
-    language: kazusa.language ?? null,
     defaultUserCharacter: inCast(kazusa.defaultUserCharacter),
     defaultGroups: [
       ...new Set([
@@ -124,7 +123,6 @@ export function applyGeneral(
     set(next, "description", change.description.trim() || undefined);
   if (change.systemAgent !== undefined)
     set(kazusa, "systemAgent", change.systemAgent && known(change.systemAgent));
-  if (change.language !== undefined) set(kazusa, "language", change.language);
   if (change.defaultUserCharacter !== undefined)
     set(
       kazusa,

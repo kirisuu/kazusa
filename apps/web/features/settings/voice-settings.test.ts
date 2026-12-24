@@ -1,7 +1,5 @@
 import type { VoiceModelOption, VoiceModelsResponse } from "@kazusa/client";
-import { createTranslator } from "use-intl";
 import { describe, expect, it } from "vitest";
-import en from "@/messages/en.json";
 import {
   capabilities,
   heardOn,
@@ -10,33 +8,6 @@ import {
   startCommand,
   switchWarning,
 } from "./voice-settings";
-
-const t = createTranslator({
-  locale: "en",
-  messages: en,
-  namespace: "settingsPages.voice",
-});
-
-const formatWarning = (silent: number, total: number, name: string) =>
-  t("switchWarning", { silent, total, name });
-
-const spokenFormat = {
-  one: (language: string) => t("spokenLanguages.one", { language }),
-  few: (languages: string) => t("spokenLanguages.few", { languages }),
-  many: (count: number) => t("spokenLanguages.many", { count }),
-};
-
-const heardFormat = {
-  none: t("heardOn.none"),
-  count: (covered: number, total: number) =>
-    t("heardOn.count", { covered, total }),
-};
-
-const capabilityLabels = {
-  presets: t("capabilities.presets"),
-  clone: t("capabilities.clone"),
-  describe: t("capabilities.describe"),
-};
 
 const option = (patch: Partial<VoiceModelOption> = {}): VoiceModelOption => ({
   ref: "openai/tts-1",
@@ -56,44 +27,32 @@ const models = (
 
 describe("switching voice models", () => {
   it("warns how many fall silent, since a voice belongs to one model", () => {
-    const warning = switchWarning(
-      models({ "openai/tts-1": 1 }, 4),
-      option(),
-      formatWarning,
-    );
+    const warning = switchWarning(models({ "openai/tts-1": 1 }, 4), option());
     expect(warning).toBe(
       "3 of 4 characters with a voice have none on tts-1 and go silent. Their voices are kept for switching back.",
     );
   });
 
   it("switches quietly when everyone is heard there, or nobody has a voice", () => {
-    expect(
-      switchWarning(models({ "openai/tts-1": 2 }, 2), option(), formatWarning),
-    ).toBe(undefined);
-    expect(switchWarning(models({}, 0), option(), formatWarning)).toBe(
+    expect(switchWarning(models({ "openai/tts-1": 2 }, 2), option())).toBe(
       undefined,
     );
+    expect(switchWarning(models({}, 0), option())).toBe(undefined);
   });
 });
 
 describe("spokenLanguages", () => {
   it("names what the model says it speaks", () => {
-    expect(
-      spokenLanguages(option({ languages: ["ja"] }), "en", spokenFormat),
-    ).toBe("Speaks Japanese only.");
-    expect(
-      spokenLanguages(
-        option({ languages: ["ja", "en", "zh"] }),
-        "en",
-        spokenFormat,
-      ),
-    ).toBe("Speaks Japanese, English, and Chinese.");
-    expect(spokenLanguages(option(), "en", spokenFormat)).toBe(undefined);
+    expect(spokenLanguages(option({ languages: ["ja"] }))).toBe(
+      "Speaks Japanese only.",
+    );
+    expect(spokenLanguages(option({ languages: ["ja", "en", "zh"] }))).toBe(
+      "Speaks Japanese, English and Chinese.",
+    );
+    expect(spokenLanguages(option())).toBe(undefined);
     expect(
       spokenLanguages(
         option({ languages: ["ja", "en", "zh", "ko", "fr", "de"] }),
-        "en",
-        spokenFormat,
       ),
     ).toBe("Speaks 6 languages.");
   });
@@ -113,34 +72,27 @@ describe("speech.cpp", () => {
 
 describe("heardOn", () => {
   it("says how many with a voice are heard on the model in force", () => {
-    expect(heardOn(2, 3, heardFormat)).toBe(
-      "2 of 3 characters with a voice are heard.",
-    );
-    expect(heardOn(0, 0, heardFormat)).toBe("No character has a voice yet.");
+    expect(heardOn(2, 3)).toBe("2 of 3 characters with a voice are heard.");
+    expect(heardOn(0, 0)).toBe("No character has a voice yet.");
   });
 });
 
 describe("translateOptions", () => {
   it("offers the languages with a name, by name", () => {
-    expect(translateOptions(["ja", "zzz", "en", "en"], "en")).toEqual([
+    expect(translateOptions(["ja", "zzz", "en", "en"])).toEqual([
       { value: "en", label: "English" },
       { value: "ja", label: "Japanese" },
     ]);
-    expect(translateOptions([], "en").length).toBeGreaterThan(3);
+    expect(translateOptions([]).length).toBeGreaterThan(3);
   });
 });
 
 describe("capabilities", () => {
   it("says what a voice model takes as a voice", () => {
-    expect(capabilities(option(), capabilityLabels)).toBe("Voices");
+    expect(capabilities(option())).toBe("Voices");
     expect(
-      capabilities(
-        option({ presets: false, clone: true, describe: true }),
-        capabilityLabels,
-      ),
+      capabilities(option({ presets: false, clone: true, describe: true })),
     ).toBe("Clones · Designs");
-    expect(capabilities(option({ presets: false }), capabilityLabels)).toBe(
-      undefined,
-    );
+    expect(capabilities(option({ presets: false }))).toBe(undefined);
   });
 });

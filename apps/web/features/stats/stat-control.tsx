@@ -8,7 +8,6 @@ import {
   type StatValue,
 } from "@kazusa/client";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { formatSimTime } from "@/lib/time/sim";
 import { TextInput } from "@/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
@@ -20,15 +19,20 @@ export function statLabel(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-/** Translated provenance formatter for a state entry. */
-export function useStatProvenance(): (
+const AUTHORS: Record<StatEntry["by"], string> = {
+  character: "by the character",
+  reviewed: "by their night's sleep",
+  user: "by you",
+  system: "by the system agent",
+};
+
+/** Who last set it and when; nothing while nobody has. */
+export function statProvenance(
   entry: StatEntry | undefined,
-) => string | undefined {
-  const t = useTranslations("stats");
-  return (entry) =>
-    entry
-      ? t(`provenance.${entry.by}`, { time: formatSimTime(entry.at) })
-      : undefined;
+): string | undefined {
+  return entry
+    ? `Set ${AUTHORS[entry.by]} at ${formatSimTime(entry.at)}`
+    : undefined;
 }
 
 /**
@@ -47,7 +51,6 @@ export function StatControl({
   /** What the control changes, for assistive technology. */
   label: string;
 }) {
-  const t = useTranslations("stats");
   const [busy, setBusy] = useState(false);
   const value = statValue(stat, entry);
 
@@ -59,12 +62,9 @@ export function StatControl({
       await onSet(next);
       return true;
     } catch (error) {
-      toast.error(
-        t("changeFailed", { stat: statLabel(stat.name).toLowerCase() }),
-        {
-          description: error instanceof Error ? error.message : String(error),
-        },
-      );
+      toast.error(`Couldn't change ${statLabel(stat.name).toLowerCase()}`, {
+        description: error instanceof Error ? error.message : String(error),
+      });
       return false;
     } finally {
       setBusy(false);

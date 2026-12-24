@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { render } from "@/lib/i18n/testing";
 import { skipUpdate } from "@/lib/update/skipped";
 import { UpdateItem } from "./update";
 

@@ -7,7 +7,6 @@ import {
   MessageSquareQuoteIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
 import { useBrainTrace } from "@/hooks/use-brain";
 import { useCharacterStatus } from "@/hooks/use-characters";
 import { useFollowBottom } from "@/hooks/use-follow-bottom";
@@ -22,10 +21,10 @@ const PAGE_TURNS = 20;
 const MAX_TURNS = 100;
 
 /** Real time, not sim time: this view is a debug window onto the host. */
-function realTime(at: number | undefined, locale: string): string {
+function realTime(at: number | undefined): string {
   return at === undefined
     ? ""
-    : new Date(at).toLocaleTimeString(locale, {
+    : new Date(at).toLocaleTimeString([], {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
@@ -33,32 +32,28 @@ function realTime(at: number | undefined, locale: string): string {
 }
 
 function TurnCard({ turn, running }: { turn: BrainTurn; running: boolean }) {
-  const t = useTranslations("characters.brain");
-  const locale = useLocale();
   const models = new Set(turn.calls.flatMap((call) => call.model ?? []));
   const calls = turn.calls.length;
   return (
     <article className="flex min-w-0 flex-col gap-3 rounded-2xl bg-ui-ground p-3.5 inset-ring inset-ring-ui-line">
       <header className="flex flex-wrap items-baseline gap-x-2 text-xs text-ui-soft tabular-nums">
-        <time className="font-bold text-ui-ink">
-          {realTime(turn.at, locale)}
-        </time>
+        <time className="font-bold text-ui-ink">{realTime(turn.at)}</time>
         <span>
           {calls === 0
             ? turn.error
-              ? t("failed")
-              : t("notStarted")
-            : t("modelCalls", { count: calls })}
+              ? "Failed"
+              : "Not started"
+            : calls === 1
+              ? "1 model call"
+              : `${calls} model calls`}
         </span>
         {turn.usage ? (
-          <span>{t("tokens", { count: formatTokens(turn.usage.total) })}</span>
+          <span>{`${formatTokens(turn.usage.total)} tokens`}</span>
         ) : null}
         {turn.usage?.cost !== undefined ? (
           <span>{formatCost(turn.usage.cost)}</span>
         ) : null}
-        {models.size > 1 ? (
-          <span>{t("models", { count: models.size })}</span>
-        ) : null}
+        {models.size > 1 ? <span>{`${models.size} models`}</span> : null}
       </header>
       <Trace>
         {turn.prompts.map((prompt, index) => (
@@ -92,7 +87,7 @@ function TurnCard({ turn, running }: { turn: BrainTurn; running: boolean }) {
                 className="motion-safe:animate-ui-spin"
               />
             }
-            title={t("thinking")}
+            title="Thinking"
             status="running"
           />
         ) : null}
@@ -102,7 +97,6 @@ function TurnCard({ turn, running }: { turn: BrainTurn; running: boolean }) {
 }
 
 function Turns({ id, thinking }: { id: string; thinking: boolean }) {
-  const t = useTranslations("characters.brain");
   const [limit, setLimit] = useState(PAGE_TURNS);
   const { data, error, isLoading } = useBrainTrace(id, limit, thinking);
   const { scroller, content, onScroll } = useFollowBottom();
@@ -114,11 +108,11 @@ function Turns({ id, thinking }: { id: string; thinking: boolean }) {
     >
       <div ref={content} className="flex flex-col gap-3">
         {isLoading && !data ? (
-          <Note>{t("loading")}</Note>
+          <Note>Loading…</Note>
         ) : error && !data ? (
-          <Note>{t("readError", { message: error.message })}</Note>
+          <Note>{`Couldn't read this brain: ${error.message}`}</Note>
         ) : !data?.turns.length ? (
-          <Note>{t("empty")}</Note>
+          <Note>No turns yet in this session.</Note>
         ) : (
           <>
             {data.total > data.turns.length && limit < MAX_TURNS ? (
@@ -128,7 +122,7 @@ function Turns({ id, thinking }: { id: string; thinking: boolean }) {
                 className="self-center"
                 onClick={() => setLimit(limit + PAGE_TURNS)}
               >
-                {t("showOlderTurns")}
+                Show older turns
               </Button>
             ) : null}
             {data.turns.toReversed().map((turn, index, turns) => (
@@ -160,14 +154,14 @@ export function BrainSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const t = useTranslations("characters.brain");
   const thinking = useCharacterStatus(id)?.brain === "thinking";
   return (
     <Drawer open={open} onOpenChange={onOpenChange} side="right">
-      <DrawerPanel title={t("title", { name })} heading size="lg">
+      <DrawerPanel title={`${name}'s brain`} heading size="lg">
         <div className="flex flex-col">
           <p className="border-b border-ui-line px-5 py-2.5 text-xs text-ui-soft">
-            {thinking ? t("subtitleThinking") : t("subtitle")}
+            {thinking ? "Thinking now. " : ""}Turns from the current session, in
+            real time.
           </p>
           {open ? <Turns id={id} thinking={thinking} /> : null}
         </div>

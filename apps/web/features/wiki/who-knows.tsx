@@ -8,7 +8,6 @@ import type {
 import { ArrowRightIcon } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import { useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { useWikiReach } from "@/hooks/use-wiki-editor";
 import { Button } from "@/ui/button";
@@ -19,7 +18,7 @@ import { PersonOptionAvatar } from "../characters/character-picker";
 import { Prose } from "../entities/prose";
 import { RichText, usePageTarget } from "./links";
 import { wikiPatch } from "./open";
-import { useMembershipWord } from "./reach";
+import { MEMBERSHIP_WORD } from "./reach";
 import { wikiParsers } from "./search-params";
 import { RAIL } from "./article";
 
@@ -28,27 +27,41 @@ export type KnownReachDepth = Exclude<ReachDepth, "none">;
 
 const KNOWN_LEVELS: ReadonlyArray<{
   key: KnownReachDepth;
+  label: string;
+  badgeLabel: string;
   dot: string;
+  badgeTone: string;
 }> = [
   {
     key: "well",
+    label: "Know well",
+    badgeLabel: "Knows well",
     dot: RAIL.close,
+    badgeTone: "bg-ui-primary/12 text-ui-primary",
   },
   {
     key: "knows",
+    label: "Know",
+    badgeLabel: "Knows",
     dot: RAIL.opening,
+    badgeTone: "bg-ui-tint text-ui-ink",
   },
   {
     key: "heard",
+    label: "Heard of",
+    badgeLabel: "Heard of",
     dot: "bg-[color-mix(in_oklch,var(--ui-soft)_45%,var(--ui-line))]",
+    badgeTone: "bg-ui-ground text-ui-soft",
   },
 ];
 
-const DEPTH_BADGE_TONE: Readonly<Record<ReachDepth, string>> = {
-  well: "bg-ui-primary/12 text-ui-primary",
-  knows: "bg-ui-tint text-ui-ink",
-  heard: "bg-ui-ground text-ui-soft",
-  none: "bg-ui-ground text-ui-soft",
+const DEPTH_BADGE: Readonly<
+  Record<ReachDepth, { label: string; tone: string }>
+> = {
+  well: { label: "Knows well", tone: "bg-ui-primary/12 text-ui-primary" },
+  knows: { label: "Knows", tone: "bg-ui-tint text-ui-ink" },
+  heard: { label: "Heard of", tone: "bg-ui-ground text-ui-soft" },
+  none: { label: "Haven't heard", tone: "bg-ui-ground text-ui-soft" },
 };
 
 const DEPTH_ORDER: Readonly<Record<ReachDepth, number>> = {
@@ -70,28 +83,23 @@ export interface ReachLookupEntry {
   other: CharacterSummary | undefined;
 }
 
-export type ShortWhyKey =
-  "member" | "ownNotes" | "everyone" | "direct" | "home" | "nearHome";
-
-const SHORT_WHY_KEY: Readonly<Record<string, ShortWhyKey>> = {
-  "they are in it": "member",
-  "they have their own page on it": "ownNotes",
-  "known to everyone": "everyone",
-  "known directly": "direct",
-  "their home": "home",
-  "around their home": "nearHome",
+const SHORT_WHY: Readonly<Record<string, string>> = {
+  "they are in it": "Member",
+  "they have their own page on it": "Own notes",
+  "known to everyone": "Everyone",
+  "known directly": "Direct",
+  "their home": "Home",
+  "around their home": "Near home",
 };
 
-export function formatWhy(
-  why: string | undefined,
-  labelFor: (key: ShortWhyKey) => string,
-): string | undefined {
+function formatWhy(why: string | undefined): string | undefined {
   if (!why) return undefined;
   const trimmed = why.trim();
   if (!trimmed) return undefined;
-  const key = SHORT_WHY_KEY[trimmed.toLowerCase()];
-  if (key) return labelFor(key);
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  return (
+    SHORT_WHY[trimmed.toLowerCase()] ??
+    trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+  );
 }
 
 /**
@@ -107,14 +115,12 @@ export function filterReachEntries(
   options: {
     query?: string;
     depth?: KnownReachDepth | null;
-    formatReason: (why: string | undefined) => string | undefined;
   },
 ): ReachLookupEntry[] {
   const query = (options.query ?? "").trim().toLowerCase();
-  const format = options.formatReason;
   if (query) {
     return entries.filter((entry) => {
-      const shownWhy = format(entry.why)?.toLowerCase();
+      const shownWhy = formatWhy(entry.why)?.toLowerCase();
       return (
         entry.name.toLowerCase().includes(query) ||
         entry.id.toLowerCase().includes(query) ||
@@ -138,8 +144,8 @@ function WhoKnowsRow({
   showBadge: boolean;
   onOpen: () => void;
 }) {
-  const t = useTranslations("wiki");
-  const reason = formatWhy(entry.why, (key) => t(`whoKnows.reasons.${key}`));
+  const badge = DEPTH_BADGE[entry.depth];
+  const reason = formatWhy(entry.why);
   return (
     <button
       type="button"
@@ -161,10 +167,10 @@ function WhoKnowsRow({
         <span
           className={cx(
             "shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold whitespace-nowrap",
-            DEPTH_BADGE_TONE[entry.depth],
+            badge.tone,
           )}
         >
-          {t(`whoKnows.badges.${entry.depth}`)}
+          {badge.label}
         </span>
       ) : null}
     </button>
@@ -177,8 +183,6 @@ function WhoKnowsRow({
  * across the full cast (including those who haven't heard of it).
  */
 export function WhoKnows({ id }: { id: string }) {
-  const t = useTranslations("wiki");
-  const membershipWord = useMembershipWord();
   const { data, isLoading } = useWikiReach(id);
   const { characters, byId } = useCharacters();
   const target = usePageTarget();
@@ -219,7 +223,7 @@ export function WhoKnows({ id }: { id: string }) {
     const reasonOf = (personId: string, rawWhy: string | undefined) => {
       if (rawWhy?.toLowerCase() === "they are in it") {
         const level = memberLevelById.get(personId);
-        if (level) return membershipWord(level);
+        if (level) return MEMBERSHIP_WORD[level];
       }
       return rawWhy;
     };
@@ -267,7 +271,7 @@ export function WhoKnows({ id }: { id: string }) {
         heard: data.heard.length,
       },
     };
-  }, [data, characters, byId, id, membershipWord]);
+  }, [data, characters, byId, id]);
 
   const availableLevels = useMemo(
     () => KNOWN_LEVELS.filter(({ key }) => counts[key] > 0),
@@ -284,10 +288,8 @@ export function WhoKnows({ id }: { id: string }) {
       filterReachEntries(entries, {
         query,
         depth: trimmed ? null : activeDepth,
-        formatReason: (why) =>
-          formatWhy(why, (key) => t(`whoKnows.reasons.${key}`)),
       }),
-    [entries, query, trimmed, activeDepth, t],
+    [entries, query, trimmed, activeDepth],
   );
 
   if (isLoading || !data) return null;
@@ -297,21 +299,21 @@ export function WhoKnows({ id }: { id: string }) {
   const shown = expanded ? matches : matches.slice(0, DISPLAY_CAP);
 
   return (
-    <section aria-label={t("whoKnows.heading")} className="flex flex-col gap-3">
+    <section aria-label="Who knows" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-baseline gap-2 text-[0.9375rem] font-extrabold">
-          {t("whoKnows.heading")}
+          Who knows
           {total > 0 ? (
             <span className="text-xs font-bold text-ui-soft tabular-nums">
-              {t("whoKnows.awareOfTotal", { aware, total })}
+              {`${aware} of ${total}`}
             </span>
           ) : null}
         </h3>
         {total > 0 ? (
           <SearchInput
-            aria-label={t("whoKnows.searchLabel")}
+            aria-label="Look up someone"
             value={query}
-            placeholder={t("whoKnows.searchPlaceholder")}
+            placeholder="Look up someone…"
             onChange={(event) => {
               setQuery(event.target.value);
               setExpanded(false);
@@ -346,7 +348,7 @@ export function WhoKnows({ id }: { id: string }) {
                   aria-hidden
                   className={cx("size-2 rounded-full", meta.dot)}
                 />
-                <span>{t(`whoKnows.tabs.${meta.key}`)}</span>
+                <span>{meta.label}</span>
                 <span className="tabular-nums opacity-80">{count}</span>
               </button>
             );
@@ -356,7 +358,7 @@ export function WhoKnows({ id }: { id: string }) {
 
       {trimmed ? (
         matches.length === 0 ? (
-          <Note>{t("whoKnows.noMatch", { query: trimmed })}</Note>
+          <Note>{`Nobody matching “${trimmed}” found.`}</Note>
         ) : (
           <div className="flex flex-col gap-2">
             <ul className="grid grid-cols-1 gap-2 @min-[34rem]:grid-cols-2">
@@ -374,16 +376,13 @@ export function WhoKnows({ id }: { id: string }) {
             </ul>
             {matches.length > DISPLAY_CAP && !expanded ? (
               <p className="text-xs text-ui-soft">
-                {t("whoKnows.showingFirst", {
-                  shown: DISPLAY_CAP,
-                  total: matches.length,
-                })}
+                {`Showing first ${DISPLAY_CAP} of ${matches.length} — keep typing to narrow down.`}
               </p>
             ) : null}
           </div>
         )
       ) : aware === 0 ? (
-        <Note>{t("whoKnows.noOneHeard")}</Note>
+        <Note>No one has heard.</Note>
       ) : (
         <div className="flex flex-col gap-2">
           <ul className="grid grid-cols-1 gap-2 @min-[34rem]:grid-cols-2">
@@ -400,7 +399,7 @@ export function WhoKnows({ id }: { id: string }) {
           {matches.length > DISPLAY_CAP && !expanded ? (
             <div>
               <Button tone="ghost" size="sm" onClick={() => setExpanded(true)}>
-                {t("whoKnows.showAllCount", { count: matches.length })}
+                {`Show all ${matches.length}`}
               </Button>
             </div>
           ) : null}
@@ -415,19 +414,15 @@ export function WhoKnows({ id }: { id: string }) {
  * their own wiki.
  */
 export function CastNotes({ id }: { id: string }) {
-  const t = useTranslations("wiki");
   const { data, isLoading } = useWikiReach(id);
   const { byId } = useCharacters();
   const [, setParams] = useQueryStates(wikiParsers);
   const notes: readonly WikiReachNote[] = data?.notes ?? [];
   if (isLoading || !data) return null;
   return (
-    <section
-      aria-label={t("castNotes.heading")}
-      className="flex flex-col gap-3"
-    >
+    <section aria-label="What people think" className="flex flex-col gap-3">
       <h3 className="flex items-baseline gap-2 text-[0.9375rem] font-extrabold">
-        {t("castNotes.heading")}
+        What people think
         {notes.length ? (
           <span className="text-xs font-bold text-ui-soft tabular-nums">
             {notes.length}
@@ -435,7 +430,7 @@ export function CastNotes({ id }: { id: string }) {
         ) : null}
       </h3>
       {notes.length === 0 ? (
-        <Note>{t("castNotes.empty")}</Note>
+        <Note>No one has kept notes yet.</Note>
       ) : (
         <ul className="grid grid-cols-1 gap-3 @min-[36rem]:grid-cols-2">
           {notes.map((note) => {
@@ -470,7 +465,7 @@ export function CastNotes({ id }: { id: string }) {
                     {note.openThreads?.length ? (
                       <div className="mt-2.5 flex flex-col gap-1">
                         <span className="text-xs font-extrabold text-ui-soft">
-                          {t("castNotes.openThreads")}
+                          Open threads
                         </span>
                         <ul className="flex list-disc flex-col gap-0.5 ps-5 text-[0.8125rem] marker:text-ui-soft">
                           {note.openThreads.map((thread) => (
@@ -510,7 +505,7 @@ export function CastNotes({ id }: { id: string }) {
                       void setParams(wikiPatch(id, { agent: note.id }))
                     }
                   >
-                    {t("castNotes.openNotes")}
+                    Open notes
                   </Button>
                 </figure>
               </li>

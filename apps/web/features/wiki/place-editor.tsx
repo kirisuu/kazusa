@@ -3,12 +3,12 @@
 import type { WikiPageFormFields } from "@kazusa/client";
 import { PlusIcon, XIcon } from "lucide-react";
 import { useId } from "react";
-import { useTranslations } from "use-intl";
 import { usePlaces } from "@/hooks/use-location";
 import {
   ancestors,
   areaPath,
   connectionsOf,
+  describeWay,
   placeName,
 } from "@/lib/location/places";
 import { Button, IconButton } from "@/ui/button";
@@ -46,7 +46,6 @@ function RouteCard({
   onChange: (route: Route) => void;
   onRemove: () => void;
 }) {
-  const t = useTranslations("wiki");
   const modesId = useId();
   const setWay = (at: number, patch: Partial<Route["ways"][number]>) =>
     onChange({
@@ -57,18 +56,14 @@ function RouteCard({
     <li className="flex flex-col gap-2.5 rounded-2xl bg-ui-ground p-3 motion-safe:animate-ui-rise">
       <div className="flex items-center gap-2">
         <OnePicker
-          label={t("placeEditor.routeToLabel")}
-          placeholder={t("placeEditor.routeToPlaceholder")}
+          label="Route to"
+          placeholder="To where"
           options={options}
           value={route.to || undefined}
           onChange={(to) => onChange({ ...route, to: to ?? "" })}
           className="flex-1"
         />
-        <IconButton
-          label={t("placeEditor.removeRouteLabel")}
-          size="sm"
-          onClick={onRemove}
-        >
+        <IconButton label="Take out this route" size="sm" onClick={onRemove}>
           <XIcon aria-hidden />
         </IconButton>
       </div>
@@ -78,20 +73,16 @@ function RouteCard({
             <TextInput
               value={way.by}
               list={modesId}
-              aria-label={t("placeEditor.wayByLabel")}
-              placeholder={t("placeEditor.wayByPlaceholder")}
+              aria-label="By"
+              placeholder="walk"
               className="h-9 w-32"
               onChange={(event) => setWay(at, { by: event.target.value })}
             />
             <NumberField
-              label={
-                way.by
-                  ? t("placeEditor.minutesByLabel", { mode: way.by })
-                  : t("placeEditor.minutesByDefaultLabel")
-              }
+              label={`Minutes by ${way.by || "this way"}`}
               value={way.minutes}
               min={0}
-              unit={t("route.minuteUnit")}
+              unit="min"
               onValueChange={(minutes) =>
                 setWay(at, { minutes: Math.max(0, minutes ?? 0) })
               }
@@ -99,11 +90,7 @@ function RouteCard({
             />
             {route.ways.length > 1 ? (
               <IconButton
-                label={
-                  way.by
-                    ? t("placeEditor.removeWayLabel", { mode: way.by })
-                    : t("placeEditor.removeWayDefaultLabel")
-                }
+                label={`Take out ${way.by || "this way"}`}
                 size="sm"
                 onClick={() =>
                   onChange({
@@ -135,12 +122,12 @@ function RouteCard({
             })
           }
         >
-          {t("placeEditor.anotherWay")}
+          Another way
         </Button>
         <TextInput
           value={route.note ?? ""}
-          aria-label={t("placeEditor.routeNoteLabel")}
-          placeholder={t("placeEditor.routeNotePlaceholder")}
+          aria-label="Note on this route"
+          placeholder="Note, like “only by day”"
           className="h-9 min-w-40 flex-1"
           onChange={(event) =>
             onChange({ ...route, note: event.target.value || undefined })
@@ -165,11 +152,6 @@ export function WhereItIs({
   fields: WikiPageFormFields;
   onChange: (patch: Partial<WikiPageFormFields>) => void;
 }) {
-  const t = useTranslations("wiki");
-  const formatWay = (way: { by: string; minutes: number }) =>
-    way.by === "walk"
-      ? t("route.onFoot", { minutes: Math.round(way.minutes) })
-      : t("route.byMode", { minutes: Math.round(way.minutes), mode: way.by });
   const index = usePlaces();
   const within = new Set(
     (index?.places ?? [])
@@ -198,24 +180,14 @@ export function WhereItIs({
   const inside = index?.children.get(id) ?? [];
   const setRoutes = (next: Route[]) => onChange({ connections: next });
 
-  const insidePlaces = () =>
-    inside.slice(0, 8).map((child, at) => (
-      <span key={child}>
-        {at ? ", " : null}
-        <WikiLink id={child} />
-      </span>
-    ));
-
   return (
-    <EditorSection title={t("placeEditor.sectionTitle")}>
+    <EditorSection title="Where it is">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-56 flex-1 flex-col gap-1.5">
-          <span className="text-sm font-bold">
-            {t("placeEditor.insideLabel")}
-          </span>
+          <span className="text-sm font-bold">Inside</span>
           <OnePicker
-            label={t("placeEditor.insideLabel")}
-            placeholder={t("placeEditor.insidePlaceholder")}
+            label="Inside"
+            placeholder="Nowhere"
             options={areas}
             value={fields.parent}
             onChange={(parent) => onChange({ parent })}
@@ -223,10 +195,10 @@ export function WhereItIs({
         </div>
         {fields.parent ? (
           <NumberField
-            label={t("placeEditor.onFootFromThereLabel")}
+            label="On foot from there"
             value={fields.entryMinutes ?? 1}
             min={0}
-            unit={t("route.minuteUnit")}
+            unit="min"
             onValueChange={(minutes) =>
               onChange({ entryMinutes: Math.max(0, minutes ?? 0) })
             }
@@ -235,18 +207,18 @@ export function WhereItIs({
       </div>
       {inside.length ? (
         <p className="text-[0.8125rem] text-ui-soft">
-          {inside.length > 8
-            ? t.rich("placeEditor.insideListMore", {
-                places: insidePlaces,
-                count: inside.length - 8,
-              })
-            : t.rich("placeEditor.insideList", { places: insidePlaces })}
+          {"Inside it: "}
+          {inside.slice(0, 8).map((child, at) => (
+            <span key={child}>
+              {at ? ", " : null}
+              <WikiLink id={child} />
+            </span>
+          ))}
+          {inside.length > 8 ? ` and ${inside.length - 8} more` : null}
         </p>
       ) : null}
       <div className="flex flex-col gap-2">
-        <span className="text-sm font-bold">
-          {t("placeEditor.routesLabel")}
-        </span>
+        <span className="text-sm font-bold">Routes</span>
         {routes.length ? (
           <ul className="flex flex-col gap-2">
             {routes.map((route, at) => (
@@ -265,14 +237,10 @@ export function WhereItIs({
         ) : null}
         {elsewhere.map((route) => (
           <p key={route.to} className="text-[0.8125rem] text-ui-soft">
-            {t.rich("placeEditor.remoteRoute", {
-              place: () => (
-                <span className="font-bold text-ui-ink">
-                  {placeName(index, route.to)}
-                </span>
-              ),
-              ways: route.ways.map(formatWay).join(", "),
-            })}
+            <span className="font-bold text-ui-ink">
+              {placeName(index, route.to)}
+            </span>
+            {` · ${route.ways.map(describeWay).join(", ")} · set on its page`}
           </p>
         ))}
         <Button
@@ -287,7 +255,7 @@ export function WhereItIs({
             ])
           }
         >
-          {t("placeEditor.addRoute")}
+          Add a route
         </Button>
       </div>
     </EditorSection>

@@ -2,7 +2,6 @@
 
 import { ChevronUpIcon, CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useShallow } from "zustand/react/shallow";
@@ -75,7 +74,6 @@ export function useFailures() {
 }
 
 export function FailureList({ onPicked }: { onPicked?: () => void }) {
-  const t = useTranslations("shell.status.failures");
   const { failing, clear } = useFailures();
   const { byId } = useCharacters();
   const [, select] = useSelection();
@@ -132,12 +130,10 @@ export function FailureList({ onPicked }: { onPicked?: () => void }) {
         </section>
       ))}
       {failing.length > LISTED ? (
-        <PopoverText>
-          {t("more", { count: failing.length - LISTED })}
-        </PopoverText>
+        <PopoverText>{`and ${failing.length - LISTED} more`}</PopoverText>
       ) : null}
       <Button tone="soft" size="sm" className="self-end" onClick={clear}>
-        {t("clearAll")}
+        Clear all
       </Button>
     </>
   );
@@ -148,7 +144,6 @@ export function FailureList({ onPicked }: { onPicked?: () => void }) {
  * once.
  */
 export function FailuresItem() {
-  const t = useTranslations("shell.status.failures");
   const { failing, urgent } = useFailures();
   const [open, setOpen] = useState(false);
   if (failing.length === 0) return null;
@@ -156,7 +151,7 @@ export function FailuresItem() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={urgent ? STATUS_DANGER : STATUS_LINK}>
         <CircleAlertIcon aria-hidden />
-        {t("count", { count: failing.length })}
+        {`${failing.length} failed`}
         <ChevronUpIcon aria-hidden />
       </PopoverTrigger>
       <PopoverContent
@@ -164,7 +159,7 @@ export function FailuresItem() {
         align="end"
         className="max-h-[min(32rem,70dvh)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto"
       >
-        <PopoverTitle>{t("title")}</PopoverTitle>
+        <PopoverTitle>Latest turn failed</PopoverTitle>
         <FailureList onPicked={() => setOpen(false)} />
       </PopoverContent>
     </Popover>

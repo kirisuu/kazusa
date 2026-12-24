@@ -11,7 +11,6 @@ import {
 } from "@kazusa/client";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { useStats } from "@/hooks/use-stats";
 import type { EntityRef } from "@/lib/state/entity-ref";
 import { Button } from "@/ui/button";
@@ -20,11 +19,7 @@ import { cx } from "@/ui/cx";
 import { Note } from "@/ui/note";
 import { Tooltip } from "@/ui/tooltip";
 import { useOpenSettings } from "../settings/search-params";
-import {
-  StatControl,
-  statLabel,
-  useStatProvenance,
-} from "../stats/stat-control";
+import { StatControl, statLabel, statProvenance } from "../stats/stat-control";
 import { useCharacterOptions } from "./character-picker";
 
 /** The states that exist for them, their own apart from those toward others. */
@@ -60,12 +55,11 @@ export function CharacterStatesSummary({ entity }: { entity: EntityRef }) {
  * may.
  */
 export function CharacterStatesSection({ entity }: { entity: EntityRef }) {
-  const t = useTranslations("characters.states");
   const { data, error, canManage, set } = useStats();
   const openSettings = useOpenSettings();
 
   if (error && !data) return <Note>{error.message}</Note>;
-  if (!data) return <Note>{t("loading")}</Note>;
+  if (!data) return <Note>Loading…</Note>;
 
   const { own, pair } = statesOf(data, entity.id);
   const record = data.records[entity.id];
@@ -80,12 +74,12 @@ export function CharacterStatesSection({ entity }: { entity: EntityRef }) {
               size="sm"
               onClick={() => openSettings("states")}
             >
-              {t("defineStates")}
+              Define states
             </Button>
           ) : undefined
         }
       >
-        {t("empty")}
+        This world defines no states for characters.
       </Note>
     );
   }
@@ -136,7 +130,6 @@ function StatRow({
   entry: StatEntry | undefined;
   onSet?: (value: StatValue) => Promise<void>;
 }) {
-  const provenance = useStatProvenance();
   const label = statLabel(stat.name);
   return (
     <li className="flex min-h-8 items-center justify-between gap-3">
@@ -144,7 +137,9 @@ function StatRow({
         label={
           <span className="flex flex-col gap-0.5">
             <span>{stat.description}</span>
-            <span className="font-medium opacity-75">{provenance(entry)}</span>
+            <span className="font-medium opacity-75">
+              {statProvenance(entry)}
+            </span>
           </span>
         }
       >
@@ -176,7 +171,6 @@ function Toward({
   toward: Readonly<Record<string, Readonly<Record<string, StatEntry>>>>;
   onSet?: (name: string, other: string, value: StatValue) => Promise<void>;
 }) {
-  const t = useTranslations("characters.states");
   const { options } = useCharacterOptions({ exclude: [entity.id] });
   const [open, setOpen] = useState<string | undefined>();
   // Someone picked from the list stays in view until something is set.
@@ -188,7 +182,7 @@ function Toward({
 
   return (
     <div className="flex flex-col gap-1.5 border-t border-ui-line pt-3">
-      <span className="text-xs font-bold text-ui-soft">{t("toward")}</span>
+      <span className="text-xs font-bold text-ui-soft">Toward</span>
       {held.length ? (
         <ul className="-mx-2 flex flex-col">
           {held.map(({ value: id, label: name }) => (
@@ -228,7 +222,7 @@ function Toward({
                   {onSet ? (
                     // Measured: the number alone does not change behaviour.
                     <li className="text-xs text-pretty text-ui-soft">
-                      {t("meterNote", { name })}
+                      {`This moves the meter, not how they treat ${name}. That comes from their page on ${name} in the Wiki.`}
                     </li>
                   ) : null}
                 </ul>
@@ -237,12 +231,12 @@ function Toward({
           ))}
         </ul>
       ) : (
-        <Note>{t("nobodyYet")}</Note>
+        <Note>Nobody yet.</Note>
       )}
       {onSet && rest.length ? (
         <AddPicker
-          label={t("someoneElse")}
-          placeholder={t("someoneElseCount", { count: rest.length })}
+          label="Someone else"
+          placeholder={`Someone else (${rest.length})`}
           options={rest}
           onAdd={(id) => setOpen(id)}
         />

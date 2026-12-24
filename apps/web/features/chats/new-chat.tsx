@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCastPicks } from "@/hooks/use-cast-picks";
 import { useChatActions } from "@/hooks/use-chats";
 import { useOccupancy, usePlayer } from "@/hooks/use-location";
@@ -56,8 +55,6 @@ function NewChatForm({
   onDirect: (id: string) => void;
   onGroup: (chat: Chat) => void;
 }) {
-  const t = useTranslations("chats.newChat");
-  const ui = useTranslations("ui");
   const { player } = useSources();
   const { createChat } = useChatActions();
   const position = usePlayer();
@@ -74,25 +71,22 @@ function NewChatForm({
       castPickItem(
         one,
         near.has(one.id)
-          ? t("hereWithYou")
+          ? "Here with you"
           : one.offstage
-            ? t("inactiveHint")
+            ? "Inactive: won't reply right away"
             : undefined,
       );
     return [
+      { label: "Here with you", items: cast.filter((c) => near.has(c.id)) },
       {
-        label: t("groups.hereWithYou"),
-        items: cast.filter((c) => near.has(c.id)),
-      },
-      {
-        label: t("groups.everyone"),
+        label: "Everyone",
         items: cast.filter((c) => !near.has(c.id) && !c.offstage),
       },
-      { label: t("groups.inactive"), items: cast.filter((c) => c.offstage) },
+      { label: "Inactive", items: cast.filter((c) => c.offstage) },
     ]
       .map((group) => ({ label: group.label, items: group.items.map(item) }))
       .filter((group) => group.items.length > 0);
-  }, [cast, occupied, position.placeId, t]);
+  }, [cast, occupied, position.placeId]);
 
   const chosen = cast.filter((one) => picked.includes(one.id));
   const [only] = chosen;
@@ -119,8 +113,8 @@ function NewChatForm({
 
   return (
     <DialogPanel
-      title={t("title")}
-      description={t("description")}
+      title="New chat"
+      description="Text anyone in the world, wherever they are."
       className="sm:h-[min(36rem,90dvh)]"
       full
     >
@@ -130,18 +124,18 @@ function NewChatForm({
         noValidate
       >
         <PickList
-          label={t("listLabel")}
+          label="Characters"
           groups={groups}
           value={picked}
           onValueChange={setPicked}
-          placeholder={t("searchPlaceholder", { count: cast.length })}
+          placeholder={`Find among ${cast.length}`}
           autoFocus
           className="min-h-0 flex-1"
         />
         {group ? (
           <TextInput
-            aria-label={t("groupNameLabel")}
-            placeholder={t("groupNamePlaceholder")}
+            aria-label="Group name"
+            placeholder="Name the group (optional)"
             value={name}
             maxLength={160}
             className="motion-safe:animate-ui-enter"
@@ -149,11 +143,9 @@ function NewChatForm({
           />
         ) : null}
         <div className="flex shrink-0 justify-end gap-2 max-sm:flex-col-reverse max-sm:*:w-full">
-          <DialogClose render={<Button tone="ghost" />}>
-            {ui("cancel")}
-          </DialogClose>
+          <DialogClose render={<Button tone="ghost" />}>Cancel</DialogClose>
           <Button type="submit" tone="primary" disabled={!only}>
-            {ui("confirm")}
+            Confirm
           </Button>
         </div>
       </form>

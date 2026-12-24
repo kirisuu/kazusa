@@ -24,7 +24,6 @@ import { TimeInput, TimeInputSegment } from "@ui-sdk/react/time-input";
 import { EyeIcon, EyeOffIcon, MinusIcon, PlusIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "./cx";
-import { useUiLabels } from "./labels";
 
 const CONTROL =
   "rounded-[0.875rem] bg-ui-ground text-sm text-ui-ink inset-ring inset-ring-ui-line outline-none placeholder:text-ui-soft focus-visible:inset-ring-2 focus-visible:inset-ring-ui-primary data-[disabled]:opacity-60 data-[invalid]:inset-ring-ui-danger";
@@ -149,7 +148,6 @@ export function PasswordField({
   autoFocus?: boolean;
   className?: string;
 }) {
-  const labels = useUiLabels();
   return (
     <Field
       name={name}
@@ -178,7 +176,7 @@ export function PasswordField({
           )}
         />
         <PasswordInputToggle
-          aria-label={labels.showField(label)}
+          aria-label={`Show ${label.toLowerCase()}`}
           className="me-1 grid size-8 shrink-0 place-items-center rounded-full text-ui-soft transition-colors hover:bg-ui-tint hover:text-ui-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-primary [&_svg]:size-4"
         >
           {(state) =>
@@ -266,7 +264,6 @@ export function NumberField({
   horizontal?: boolean;
   className?: string;
 }) {
-  const labels = useUiLabels();
   const input = (
     <NumberInput
       value={value}
@@ -282,7 +279,7 @@ export function NumberField({
     >
       <NumberInputGroup className="inline-flex h-10 items-center overflow-hidden rounded-[0.875rem] bg-ui-ground inset-ring inset-ring-ui-line focus-within:inset-ring-2 focus-within:inset-ring-ui-primary data-disabled:opacity-60 data-invalid:inset-ring-ui-danger">
         <NumberInputDecrement
-          aria-label={labels.decreaseField(label)}
+          aria-label={`Decrease ${label}`}
           className="grid size-8 shrink-0 place-items-center text-ui-soft transition-colors hover:bg-ui-tint hover:text-ui-ink focus-visible:outline-2 focus-visible:outline-ui-primary data-disabled:opacity-35 [&_svg]:size-3.5"
         >
           <MinusIcon aria-hidden />
@@ -299,7 +296,7 @@ export function NumberField({
           </span>
         ) : null}
         <NumberInputIncrement
-          aria-label={labels.increaseField(label)}
+          aria-label={`Increase ${label}`}
           className="grid size-8 shrink-0 place-items-center text-ui-soft transition-colors hover:bg-ui-tint hover:text-ui-ink focus-visible:outline-2 focus-visible:outline-ui-primary data-disabled:opacity-35 [&_svg]:size-3.5"
         >
           <PlusIcon aria-hidden />
@@ -362,7 +359,6 @@ export function InlineNumber({
   max?: number;
   onValueChange: (value: number | null) => void;
 }) {
-  const labels = useUiLabels();
   return (
     <NumberInput
       value={value}
@@ -373,7 +369,7 @@ export function InlineNumber({
     >
       <NumberInputGroup className="inline-flex h-10 items-center overflow-hidden rounded-[0.875rem] bg-ui-ground inset-ring inset-ring-ui-line focus-within:inset-ring-2 focus-within:inset-ring-ui-primary">
         <NumberInputDecrement
-          aria-label={labels.decreaseField(label)}
+          aria-label={`Decrease ${label}`}
           className="grid size-7 shrink-0 place-items-center text-ui-soft hover:bg-ui-tint hover:text-ui-ink data-disabled:opacity-35 [&_svg]:size-3.5"
         >
           <MinusIcon aria-hidden />
@@ -388,7 +384,7 @@ export function InlineNumber({
           </span>
         ) : null}
         <NumberInputIncrement
-          aria-label={labels.increaseField(label)}
+          aria-label={`Increase ${label}`}
           className="grid size-7 shrink-0 place-items-center text-ui-soft hover:bg-ui-tint hover:text-ui-ink data-disabled:opacity-35 [&_svg]:size-3.5"
         >
           <PlusIcon aria-hidden />

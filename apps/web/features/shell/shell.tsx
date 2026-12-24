@@ -2,7 +2,6 @@
 
 import { useQueryState } from "nuqs";
 import { useEffect, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSwitchResets } from "@/hooks/use-play";
 import { useSelection } from "@/hooks/use-selection";
@@ -67,10 +66,6 @@ function Frame() {
   const scene = talk ?? watch;
   const { resolved } = useSources();
   const active = useActiveSection();
-  const t = useTranslations("sections");
-  const tShell = useTranslations("shell");
-  const label = t(`${active.id}.label`);
-  const listLabel = t(`${active.id}.list`);
   const docked = useMediaQuery("(min-width: 1024px)");
   const wide = useMediaQuery("(min-width: 1280px)");
   const tablet = useMediaQuery("(min-width: 768px)");
@@ -151,6 +146,7 @@ function Frame() {
         : pane;
   const showList = Boolean(Sidebar) && (docked || shownPane === "list");
   const showStage = !split || shownPane === "stage";
+  const [listLabel, stageLabel] = active.panes ?? ["List", active.label];
   const paneNav: PaneNav =
     narrow === "pane"
       ? {
@@ -207,21 +203,19 @@ function Frame() {
       <div className="col-start-2 row-start-2 flex min-h-0 min-w-0 gap-4 pe-4 pb-3 max-lg:flex-col max-lg:gap-3 max-md:col-start-1 max-md:gap-2 max-md:overflow-x-clip max-md:p-0">
         {narrow === "tabs" && !scene ? (
           <Segmented<Pane>
-            aria-label={t("viewOf", { section: label })}
+            aria-label={`${active.label} view`}
             stretch
             value={pane}
             onValueChange={(value) => value && setPane(value)}
             className="max-md:mx-3 max-md:w-auto [&_button]:h-7"
           >
             <SegmentedItem value="list">{listLabel}</SegmentedItem>
-            <SegmentedItem value="stage">
-              {t(`${active.id}.stage`)}
-            </SegmentedItem>
+            <SegmentedItem value="stage">{stageLabel}</SegmentedItem>
           </Segmented>
         ) : null}
         {showList && Sidebar ? (
           <aside
-            aria-label={t("listOf", { section: label })}
+            aria-label={`${active.label} list`}
             className={cx(
               "flex min-h-0 w-76 shrink-0 flex-col max-lg:w-auto max-lg:flex-1 max-md:px-3",
               split && "[view-transition-name:pane]",
@@ -259,7 +253,7 @@ function Frame() {
         ) : null}
         {showDocked ? (
           <aside
-            aria-label={tShell("details.title")}
+            aria-label="Details"
             className="flex min-h-0 w-92 min-w-0 shrink-0 flex-col overflow-hidden rounded-3xl ui-raised *:min-h-0 *:flex-1"
           >
             <DetailsPanel docked />
@@ -278,11 +272,7 @@ function Frame() {
           <DrawerPanel
             title={listLabel}
             heading={tablet}
-            handle={
-              tablet
-                ? undefined
-                : tShell("resizePane", { label: listLabel.toLowerCase() })
-            }
+            handle={tablet ? undefined : `Resize ${listLabel.toLowerCase()}`}
           >
             <div className="flex min-h-0 flex-col px-3 pt-3">
               <Sidebar key={active.id} />
@@ -302,8 +292,8 @@ function Frame() {
           snapPoints={tablet ? undefined : [0.6, 1]}
         >
           <DrawerPanel
-            title={tShell("details.title")}
-            handle={tablet ? undefined : tShell("details.resize")}
+            title="Details"
+            handle={tablet ? undefined : "Resize details"}
           >
             {selection ? <DetailsPanel docked={false} /> : null}
           </DrawerPanel>
@@ -327,7 +317,6 @@ function Frame() {
 }
 
 function Loading() {
-  const t = useTranslations("shell");
   return (
     <div
       className="grid h-dvh place-content-center justify-items-center gap-4 text-ui-soft"
@@ -340,7 +329,7 @@ function Loading() {
         width={48}
         height={48}
       />
-      <p>{t("connecting")}</p>
+      <p>Connecting…</p>
     </div>
   );
 }

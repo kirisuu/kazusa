@@ -2,7 +2,6 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useTranslations } from "use-intl";
 import {
   wornOutfit,
   type StatCatalog,
@@ -28,7 +27,6 @@ import {
  * `stats`; changing anything needs `manage`.
  */
 export function useStats() {
-  const t = useTranslations("hooks.stats");
   const { resolved } = useSources();
   const { canManage } = useAccess();
   const enabled = resolved.stats === "live";
@@ -110,12 +108,18 @@ export function useStats() {
         try {
           await whole();
         } catch {
-          throw new Error(t("conflictReload"), { cause: error });
+          throw new Error(
+            "The states changed somewhere else, and could not be read again. Reload the page before saving.",
+            { cause: error },
+          );
         }
-        throw new Error(t("conflictUpdated"), { cause: error });
+        throw new Error(
+          "The states changed somewhere else. They are up to date now: check them and save again.",
+          { cause: error },
+        );
       }
     },
-    [settle, t, whole],
+    [settle, whole],
   );
 
   /** What is shown may be out of date, and nothing is trying to mend it. */

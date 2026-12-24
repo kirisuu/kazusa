@@ -24,10 +24,7 @@ registry's files must not land in this public repository.
 
 ## Added
 
-| Package            | For                                              | Why                                                                                                                                                                                                                                           |
-| ------------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| use-intl           | the app's text in more than one language         | plurals, values inside sentences and keys the type check knows. It is next-intl's core, with the same API. next-intl adds locale URLs, server components and extraction, which a client-side app has no use for, and native compilers (14 MB) |
-| intl-messageformat | checking translations in `scripts/translate.mjs` | the parser use-intl already brings. Development only                                                                                                                                                                                          |
+None yet.
 
 ## Weighed and declined
 

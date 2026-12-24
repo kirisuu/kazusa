@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { Button } from "@/ui/button";
 import { Callout } from "@/ui/settings";
 import { SetupFrame } from "./setup-frame";
-
-const OLD_WORLDS_DIR = "apps/kazusa/old-worlds";
 
 /**
  * What a player sees when Kazusa was updated past the world they had: worlds an
@@ -14,7 +11,6 @@ const OLD_WORLDS_DIR = "apps/kazusa/old-worlds";
  * world aside (never deletes it) and opens setup (`lib/setup/setup.ts`).
  */
 export function StartOver() {
-  const t = useTranslations("setup.startOver");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +27,9 @@ export function StartOver() {
     const body = (await response?.json().catch(() => null)) as {
       error?: string;
     } | null;
-    setError(body?.error ?? t("moveFailed"));
+    setError(
+      body?.error ?? "Couldn't set the world aside. Check the terminal.",
+    );
     setWorking(false);
   };
 
@@ -39,27 +37,27 @@ export function StartOver() {
     <SetupFrame>
       <div className="flex flex-col gap-3">
         <h1 className="text-xl font-extrabold tracking-[-0.015em] text-ui-ink">
-          {t("title")}
+          Start a new world
         </h1>
         <p className="text-sm leading-relaxed text-pretty text-ui-soft">
-          {t("outdated")}
+          Your world was made by an older version of Kazusa, and this version
+          can&apos;t run it. Worlds are now downloaded straight from their
+          creators, so they can be updated as new versions come out.
         </p>
         <p className="text-sm leading-relaxed text-pretty text-ui-soft">
-          {t.rich("keepsOldWorld", {
-            path: OLD_WORLDS_DIR,
-            code: (chunks) => (
-              <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
-                {chunks}
-              </code>
-            ),
-          })}
+          Starting a new world keeps your old one in{" "}
+          <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+            apps/kazusa/old-worlds
+          </code>
+          . Nothing in it is deleted.
         </p>
         <p className="text-sm leading-relaxed text-pretty text-ui-soft">
-          {t("apiKeyNote")}
+          Your API key stays with the old world, so have it ready: setup asks
+          for it again.
         </p>
       </div>
       {error ? (
-        <Callout tone="danger" title={t("errorTitle")}>
+        <Callout tone="danger" title="Couldn't move the old world">
           {error}
         </Callout>
       ) : null}
@@ -69,7 +67,7 @@ export function StartOver() {
           pending={working}
           onClick={() => void startOver()}
         >
-          {t("action")}
+          Start a new world
         </Button>
       </div>
     </SetupFrame>

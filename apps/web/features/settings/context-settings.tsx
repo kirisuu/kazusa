@@ -2,7 +2,6 @@
 
 import type { ContextOverrides, ContextSettingsResponse } from "@kazusa/client";
 import { ArrowUpRightIcon } from "lucide-react";
-import { useTranslations } from "use-intl";
 import { useContextSettings } from "@/hooks/use-context-settings";
 import { Note } from "@/ui/note";
 import { Callout, SaveBar, SettingsPage } from "@/ui/settings";
@@ -20,7 +19,6 @@ function ContextForm({
   data: ContextSettingsResponse;
   onSave: (overrides: ContextOverrides) => Promise<boolean>;
 }) {
-  const t = useTranslations("settingsPages.context");
   const draft = useContextDraft({ data, onSave });
   return (
     <form
@@ -32,7 +30,7 @@ function ContextForm({
       <SaveBar
         dirty={draft.dirty}
         saving={draft.saving}
-        discardLabel={t("reset")}
+        discardLabel="Reset"
         onDiscard={draft.discard}
       />
     </form>
@@ -40,11 +38,13 @@ function ContextForm({
 }
 
 export function ContextSettings() {
-  const t = useTranslations("settingsPages.context");
   const { enabled, data, error, save } = useContextSettings();
 
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="Context"
+      description="How much characters remember and send each turn."
+    >
       <div className="-mt-5">
         <a
           href={CONTEXT_DOCS_URL}
@@ -52,18 +52,21 @@ export function ContextSettings() {
           rel="noreferrer"
           className="inline-flex items-center gap-1 text-xs font-bold text-ui-soft underline-offset-4 hover:text-ui-ink hover:underline"
         >
-          {t("howContextWorks")}
+          How context works
           <ArrowUpRightIcon aria-hidden className="size-3.5" />
         </a>
       </div>
       {!enabled ? (
-        <Unavailable requires={["context"]} title={t("unavailableTitle")} />
+        <Unavailable
+          requires={["context"]}
+          title="Context settings need a live Gateway"
+        />
       ) : error ? (
-        <Callout tone="danger" title={t("loadErrorTitle")}>
+        <Callout tone="danger" title="Couldn't load context settings">
           {error.message}
         </Callout>
       ) : !data ? (
-        <Note>{t("loading")}</Note>
+        <Note>Loading context settings…</Note>
       ) : (
         <ContextForm data={data} onSave={save} />
       )}

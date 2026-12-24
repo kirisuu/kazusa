@@ -10,7 +10,6 @@ import {
 } from "@kazusa/client";
 import { EyeIcon, TerminalIcon, UsersIcon } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useLocale, useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useCast } from "@/hooks/use-characters";
 import { useGeneral } from "@/hooks/use-general";
@@ -22,7 +21,6 @@ import { Button } from "@/ui/button";
 import { Dialog, DialogClose, DialogPanel } from "@/ui/dialog";
 import { TextareaField, TextField } from "@/ui/field";
 import { Note } from "@/ui/note";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/ui/select";
 import {
   Callout,
   SaveBar,
@@ -51,8 +49,8 @@ const WORLD_PICTURES = {
 };
 
 const PICTURES = [
-  { kind: "cover", aspect: "aspect-video" },
-  { kind: "avatar", aspect: "aspect-square" },
+  { kind: "cover", name: "Cover", aspect: "aspect-video" },
+  { kind: "avatar", name: "Display picture", aspect: "aspect-square" },
 ] as const;
 
 /**
@@ -66,19 +64,18 @@ function WorldPictures({
   pictures: General["pictures"];
   onChange: (kind: WorldPictureKind, file: Blob | null) => Promise<void>;
 }) {
-  const t = useTranslations("settingsPages.general");
   const { canManage } = useAccess();
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-[minmax(0,1fr)_7rem] items-start gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
-        {PICTURES.map(({ kind, aspect }) => {
+        {PICTURES.map(({ kind, name, aspect }) => {
           const version = pictures[kind];
           return version ? (
             <PictureTile
               key={kind}
               url={worldPictureUrl(kind, version)}
-              name={t(`world.pictures.${kind}.name`)}
-              what={t(`world.pictures.${kind}.what`)}
+              name={name}
+              what={`the world's ${name.toLowerCase()}`}
               aspect={aspect}
               editable={canManage}
               limits={WORLD_PICTURES}
@@ -88,7 +85,7 @@ function WorldPictures({
           ) : canManage ? (
             <DropTile
               key={kind}
-              label={t(`world.pictures.${kind}.add`)}
+              label={`Add a ${name.toLowerCase()}`}
               aspect={aspect}
               limits={WORLD_PICTURES}
               onFile={(file) => onChange(kind, file)}
@@ -97,7 +94,8 @@ function WorldPictures({
         })}
       </div>
       <p className="text-xs leading-relaxed text-pretty text-ui-soft">
-        {t("world.picturesHint")}
+        Setup shows the cover before the world is downloaded. A WebP, PNG, JPEG
+        or AVIF of at most 1 MB.
       </p>
     </div>
   );
@@ -113,7 +111,6 @@ export function generalChanges(
     "displayName",
     "description",
     "systemAgent",
-    "language",
     "defaultUserCharacter",
     "defaultGroups",
     "defaultCharacters",
@@ -179,12 +176,28 @@ export function startingCast(
   ]);
 }
 
+const CONSOLE: Nobody = {
+  group: "Console",
+  label: "Nobody",
+  sub: "A plain console",
+  summary: "A console with no character's face or memories.",
+  icon: <TerminalIcon />,
+};
+
+const OBSERVER: Nobody = {
+  group: "Watch",
+  label: "Observer",
+  sub: "Watch without playing anyone",
+  summary: "See everything, everywhere, and talk to nobody but the console.",
+  icon: <EyeIcon />,
+};
+
 /**
  * A setting picked in a dialog: the row says what it is now, Change opens the
  * picker on a copy, and Confirm keeps it.
  */
 function DialogRow<T>({
-  changeLabel,
+  label,
   icon,
   title,
   detail,
@@ -195,7 +208,7 @@ function DialogRow<T>({
   onChoose,
   children,
 }: {
-  changeLabel: string;
+  label: string;
   icon: ReactNode;
   title: string;
   detail: string;
@@ -206,8 +219,6 @@ function DialogRow<T>({
   onChoose: (picked: T) => void;
   children: (picked: T, pick: (next: T) => void) => ReactNode;
 }) {
-  const t = useTranslations("settingsPages.general");
-  const ui = useTranslations("ui");
   const [picked, setPicked] = useState<{ readonly value: T } | null>(null);
   return (
     <>
@@ -220,10 +231,10 @@ function DialogRow<T>({
             <Button
               size="sm"
               disabled={disabled}
-              aria-label={changeLabel}
+              aria-label={`Change ${label.toLowerCase()}`}
               onClick={() => setPicked({ value })}
             >
-              {t("change")}
+              Change
             </Button>
           }
         />
@@ -244,7 +255,7 @@ function DialogRow<T>({
             footer={
               <>
                 <DialogClose render={<Button tone="ghost" />}>
-                  {ui("cancel")}
+                  Cancel
                 </DialogClose>
                 <Button
                   tone="primary"
@@ -254,7 +265,7 @@ function DialogRow<T>({
                     setPicked(null);
                   }}
                 >
-                  {ui("confirm")}
+                  Confirm
                 </Button>
               </>
             }
@@ -270,7 +281,6 @@ function DialogRow<T>({
 /** One of the cast, or nobody, in the chooser Play as uses. */
 function CharacterRow({
   label,
-  changeLabel,
   description,
   nobody,
   value,
@@ -282,7 +292,6 @@ function CharacterRow({
   onChoose,
 }: {
   label: string;
-  changeLabel: string;
   description: string;
   nobody: Nobody;
   value: string | null;
@@ -295,13 +304,12 @@ function CharacterRow({
   disabled: boolean;
   onChoose: (id: string | null) => void;
 }) {
-  const t = useTranslations("settingsPages.general");
   const cast = useCast();
   const find = (id: string) => cast.find((one) => one.id === id);
   const chosen = value === null ? undefined : find(value);
   return (
     <DialogRow
-      changeLabel={changeLabel}
+      label={label}
       icon={
         chosen ? (
           <CharacterAvatar
@@ -327,7 +335,7 @@ function CharacterRow({
       {(picked, pick) => (
         <CharacterChooser
           label={label}
-          group={t("charactersGroup")}
+          group="Characters"
           nobody={nobody}
           cast={cast}
           value={picked}
@@ -375,7 +383,6 @@ function StartsActive({
   disabled: boolean;
   set: (next: Partial<General>) => void;
 }) {
-  const t = useTranslations("settingsPages.general");
   const cast = useCast();
   const nameOf = usePageName();
   const groups = namedGroups(castGroups(cast), draft.defaultGroups, nameOf);
@@ -388,15 +395,15 @@ function StartsActive({
   );
   return (
     <DialogRow<ReadonlySet<string>>
-      changeLabel={t("newGames.startsActiveChangeAriaLabel")}
+      label="Starts active"
       icon={<NobodyMark icon={<UsersIcon />} />}
-      title={t("newGames.startsActiveCount", { count: active.size })}
-      detail={t("newGames.startsActiveDetail")}
+      title={active.size === 1 ? "1 character" : `${active.size} characters`}
+      detail="The rest stay inactive until you make them active."
       value={active}
       disabled={disabled}
       dialog={{
-        title: t("newGames.startsActiveLabel"),
-        description: t("newGames.startsActiveDescription"),
+        title: "Starts active",
+        description: "Who lives and talks on their own when a new game starts.",
       }}
       onChoose={(picked) => set(splitStart(picked, groups, draft))}
     >
@@ -412,71 +419,6 @@ function StartsActive({
   );
 }
 
-/** The languages offered; a world's `package.json` may name any other. */
-const CHARACTER_LANGUAGES = [
-  "en",
-  "zh-Hans",
-  "zh-Hant",
-  "ja",
-  "ko",
-  "es",
-  "fr",
-  "de",
-  "pt-BR",
-  "ru",
-];
-const NOT_PICKED = "none";
-
-function CharacterLanguage({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: string | null;
-  disabled: boolean;
-  onChange: (language: string | null) => void;
-}) {
-  const t = useTranslations("general.language");
-  const names = new Intl.DisplayNames([useLocale()], { type: "language" });
-  const nameOf = (code: string) => {
-    try {
-      return names.of(code) ?? code;
-    } catch {
-      // A creator wrote the language's name, not its code.
-      return code;
-    }
-  };
-  const codes =
-    value === null || CHARACTER_LANGUAGES.includes(value)
-      ? CHARACTER_LANGUAGES
-      : [value, ...CHARACTER_LANGUAGES];
-  const items = [
-    { value: NOT_PICKED, label: t("none") },
-    ...codes.map((code) => ({ value: code, label: nameOf(code) })),
-  ];
-  return (
-    <SettingsSection title={t("title")} description={t("description")}>
-      <Select
-        items={items}
-        value={value ?? NOT_PICKED}
-        disabled={disabled}
-        onValueChange={(next) => {
-          if (next) onChange(next === NOT_PICKED ? null : next);
-        }}
-      >
-        <SelectTrigger aria-label={t("title")} />
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </SettingsSection>
-  );
-}
-
 function GeneralForm({
   saved,
   onSave,
@@ -487,7 +429,6 @@ function GeneralForm({
   /** The world's pictures, saved on their own as they change. */
   pictures?: ReactNode;
 }) {
-  const t = useTranslations("settingsPages.general");
   const { canManage } = useAccess();
   const { player, watching } = useSources();
   const [draft, setDraft] = useState(saved);
@@ -502,31 +443,15 @@ function GeneralForm({
   const nameOf = (one: CharacterSummary) => firstName(one.name);
   const face = cast.find((one) => one.id === saved.systemAgent);
 
-  const consoleNobody: Nobody = {
-    group: t("console.nobody.group"),
-    label: t("console.nobody.label"),
-    sub: t("console.nobody.sub"),
-    summary: t("console.nobody.summary"),
-    icon: <TerminalIcon />,
-  };
-
-  const observerNobody: Nobody = {
-    group: t("newGames.observer.group"),
-    label: t("newGames.observer.label"),
-    sub: t("newGames.observer.sub"),
-    summary: t("newGames.observer.summary"),
-    icon: <EyeIcon />,
-  };
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canManage || !dirty || saving) return;
     setSaving(true);
     try {
       await onSave(change);
-      toast.success(t("savedToast"));
+      toast.success("Saved");
     } catch (caught) {
-      toast.error(t("saveFailedToast"), {
+      toast.error("Couldn't save", {
         description: caught instanceof Error ? caught.message : String(caught),
       });
     } finally {
@@ -541,23 +466,23 @@ function GeneralForm({
       className="flex flex-col gap-7"
     >
       <SettingsSection
-        title={t("world.title")}
+        title="World"
         action={
           saved.version ? (
             <span className="text-xs font-bold text-ui-soft">
-              {t("world.version", { version: saved.version })}
+              Version {saved.version}
             </span>
           ) : undefined
         }
       >
         <TextField
-          label={t("world.nameLabel")}
+          label="Name"
           value={draft.displayName}
           disabled={locked}
           onValueChange={(displayName) => set({ displayName })}
         />
         <TextareaField
-          label={t("world.descriptionLabel")}
+          label="Description"
           rows={3}
           value={draft.description}
           disabled={locked}
@@ -566,29 +491,22 @@ function GeneralForm({
         {pictures}
       </SettingsSection>
 
-      <CharacterLanguage
-        value={draft.language}
-        disabled={locked}
-        onChange={(language) => set({ language })}
-      />
-
       <SettingsSection
-        title={t("console.title")}
-        description={t("console.description")}
+        title="System console"
+        description="The console lets you create a new world or make broad changes to an existing world."
       >
         <div className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t("console.operatorLabel")}</span>
+          <span className={LABEL}>Console operator</span>
           <CharacterRow
-            label={t("console.operatorLabel")}
-            changeLabel={t("console.changeAriaLabel")}
-            description={t("console.operatorDescription")}
-            nobody={consoleNobody}
+            label="Console operator"
+            description="Who you talk with in the console."
+            nobody={CONSOLE}
             value={draft.systemAgent}
             disabled={locked}
             detail={(chosen) =>
               chosen
-                ? t("console.detailChosen", { name: nameOf(chosen) })
-                : t("console.detailNobody")
+                ? `The same ${nameOf(chosen)} who lives in the world.`
+                : "No character. It remembers only its console chats."
             }
             you={playing}
             blocked={(chosen) =>
@@ -598,32 +516,23 @@ function GeneralForm({
             }
             outcome={(chosen) => {
               if (chosen && chosen.id === playing)
-                return t("console.outcomeAlreadyPlaying", {
-                  name: nameOf(chosen),
-                });
+                return `You're already playing as ${nameOf(chosen)}.`;
               if (chosen && chosen.id === draft.defaultUserCharacter)
-                return t("console.outcomeDefaultPlayer", {
-                  name: nameOf(chosen),
-                });
+                return `New games play ${nameOf(chosen)}. Change that below first.`;
+              const unknown = "Nobody in the world knows what you say to it.";
               if ((chosen?.id ?? null) === saved.systemAgent)
                 return chosen
-                  ? t("console.outcomeSameChosen", { name: nameOf(chosen) })
-                  : t("console.outcomeSamePlain");
-              if (chosen) {
-                return face
-                  ? t("console.outcomeTakeoverChosenFrom", {
-                      name: nameOf(chosen),
-                      previous: nameOf(face),
-                    })
-                  : t("console.outcomeTakeoverChosenFromPlain", {
-                      name: nameOf(chosen),
-                    });
-              }
-              return face
-                ? t("console.outcomeTakeoverPlainFrom", {
-                    previous: nameOf(face),
-                  })
-                : t("console.outcomeTakeoverPlainFromPlain");
+                  ? `${nameOf(chosen)} already has console access.`
+                  : "The plain console already has console access.";
+              const from = face ? ` from ${nameOf(face)}` : "";
+              return [
+                chosen
+                  ? `${nameOf(chosen)} takes over the console${from}. It's the same ${nameOf(chosen)} who lives in the world.`
+                  : `A plain console takes over${from}. ${unknown}`,
+                face
+                  ? `Your console chat with ${nameOf(face)} stays with ${nameOf(face)}, read-only.`
+                  : "Your chat with the plain console stays with it, read-only.",
+              ].join(" ");
             }}
             onChoose={(systemAgent) => set({ systemAgent })}
           />
@@ -631,22 +540,19 @@ function GeneralForm({
       </SettingsSection>
 
       <SettingsSection
-        title={t("newGames.title")}
-        description={t("newGames.description")}
+        title="New games"
+        description="How the world starts in a new game. The game you're in stays as it is."
       >
         <div className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t("newGames.playAsLabel")}</span>
+          <span className={LABEL}>Play as</span>
           <CharacterRow
-            label={t("newGames.playAsLabel")}
-            changeLabel={t("newGames.playAsChangeAriaLabel")}
-            description={t("newGames.playAsDescription")}
-            nobody={observerNobody}
+            label="Play as"
+            description="Who you are when a new game starts."
+            nobody={OBSERVER}
             value={draft.defaultUserCharacter}
             disabled={locked}
             detail={(chosen) =>
-              chosen
-                ? t("newGames.playAsDetailChosen", { name: nameOf(chosen) })
-                : t("newGames.playAsDetailObserver")
+              chosen ? `You start as ${nameOf(chosen)}.` : "You start watching."
             }
             you={playing}
             blocked={(chosen) =>
@@ -654,16 +560,16 @@ function GeneralForm({
             }
             outcome={(chosen) =>
               chosen && chosen.id === draft.systemAgent
-                ? t("newGames.playAsOutcomeBlocked", { name: nameOf(chosen) })
+                ? `${nameOf(chosen)} is the console operator. Pick someone else for that above first.`
                 : chosen
-                  ? t("newGames.playAsOutcomeChosen", { name: nameOf(chosen) })
-                  : t("newGames.playAsOutcomeObserver")
+                  ? `New games start with you as ${nameOf(chosen)}.`
+                  : "New games start with you watching."
             }
             onChoose={(defaultUserCharacter) => set({ defaultUserCharacter })}
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className={LABEL}>{t("newGames.startsActiveLabel")}</span>
+          <span className={LABEL}>Starts active</span>
           <StartsActive draft={draft} disabled={locked} set={set} />
         </div>
       </SettingsSection>
@@ -678,12 +584,17 @@ function GeneralForm({
 }
 
 export function GeneralSettings() {
-  const t = useTranslations("settingsPages.general");
   const { enabled, data, error, save, setPicture } = useGeneral();
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="General"
+      description="What this world is called, who answers in its console, and how a new game starts."
+    >
       {!enabled ? (
-        <Unavailable requires={["general"]} title={t("unavailableTitle")} />
+        <Unavailable
+          requires={["general"]}
+          title="General settings need a live Gateway"
+        />
       ) : data ? (
         <GeneralForm
           // A new picture leaves the form's unsaved edits alone.
@@ -695,11 +606,11 @@ export function GeneralSettings() {
           }
         />
       ) : error ? (
-        <Callout tone="danger" title={t("loadErrorTitle")}>
+        <Callout tone="danger" title="Couldn't load these settings">
           {error.message}
         </Callout>
       ) : (
-        <Note>{t("loading")}</Note>
+        <Note>Loading…</Note>
       )}
     </SettingsPage>
   );

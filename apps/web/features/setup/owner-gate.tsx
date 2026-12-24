@@ -1,15 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { Button } from "@/ui/button";
 import { PasswordField } from "@/ui/field";
 import { SetupFrame } from "./setup-frame";
 
-const GATEWAY_TOKEN_ENV = "OPENCLAW_GATEWAY_TOKEN";
-const GATEWAY_ENV_PATH = "apps/kazusa/world/.state/.env";
-
-async function postOwnerToken(token: string, fallbackError: string) {
+async function postOwnerToken(token: string) {
   const response = await fetch("/owner", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -19,7 +15,7 @@ async function postOwnerToken(token: string, fallbackError: string) {
   const body = (await response?.json().catch(() => null)) as {
     error?: string;
   } | null;
-  throw new Error(body?.error ?? fallbackError);
+  throw new Error(body?.error ?? "Couldn't reach Kazusa. Try again.");
 }
 
 /**
@@ -27,7 +23,6 @@ async function postOwnerToken(token: string, fallbackError: string) {
  * downloads worlds onto this machine, so the owner signs in first.
  */
 export function OwnerGate() {
-  const t = useTranslations("setup.ownerGate");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -37,7 +32,7 @@ export function OwnerGate() {
     setBusy(true);
     setError(undefined);
     try {
-      await postOwnerToken(token, t("unreachable"));
+      await postOwnerToken(token);
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -49,18 +44,19 @@ export function OwnerGate() {
     <SetupFrame>
       <div className="flex flex-col gap-2">
         <h1 className="text-xl font-extrabold tracking-[-0.015em] text-ui-ink">
-          {t("title")}
+          Sign in to set up Kazusa
         </h1>
         <p className="text-sm leading-relaxed text-pretty text-ui-soft">
-          {t.rich("description", {
-            envVar: GATEWAY_TOKEN_ENV,
-            path: GATEWAY_ENV_PATH,
-            code: (chunks) => (
-              <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
-                {chunks}
-              </code>
-            ),
-          })}
+          This Kazusa has no world yet. Its owner sets one up after signing in
+          with its Gateway token,{" "}
+          <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+            OPENCLAW_GATEWAY_TOKEN
+          </code>{" "}
+          in{" "}
+          <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+            apps/kazusa/world/.state/.env
+          </code>{" "}
+          on the computer running it.
         </p>
       </div>
       <form
@@ -71,9 +67,9 @@ export function OwnerGate() {
         }}
       >
         <PasswordField
-          label={t("tokenLabel")}
+          label="Gateway token"
           autoComplete="current-password"
-          placeholder={t("tokenPlaceholder")}
+          placeholder="Paste Gateway token"
           value={token}
           disabled={busy}
           error={error}
@@ -89,7 +85,7 @@ export function OwnerGate() {
             pending={busy}
             disabled={!token.trim()}
           >
-            {t("signIn")}
+            Sign in
           </Button>
         </div>
       </form>

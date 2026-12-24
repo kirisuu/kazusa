@@ -2,7 +2,6 @@
 
 import { EyeIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import type { WorldCharacter } from "@/lib/setup/setup";
 import { Avatar } from "@/ui/avatar";
 import { cx } from "@/ui/cx";
@@ -37,21 +36,19 @@ export function SetupCharacterCard({
   action?: ReactNode;
   className?: string;
 }) {
-  const t = useTranslations("setup.characterCard");
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
-  const observerName = t("observerName");
   const affiliation = (character?.groups ?? [])
     .map((id) => groupNames[id] ?? id)
     .join(" · ");
   const summary = character
-    ? character.summary?.trim() || t("defaultSummary")
-    : t("observerSummary");
+    ? character.summary?.trim() || "Ready to join the world."
+    : "See everything, everywhere, and talk only to the world's console.";
 
   return (
     <section
       key={character?.id ?? "observer"}
       aria-live="polite"
-      aria-label={character ? character.name : observerName}
+      aria-label={character ? character.name : "Observer"}
       className={cx(
         "flex min-h-0 flex-col gap-2.5 rounded-[1.25rem] bg-ui-ground p-3.5 inset-ring inset-ring-ui-line/70 motion-safe:animate-ui-enter sm:gap-3 sm:p-4",
         className,
@@ -74,7 +71,7 @@ export function SetupCharacterCard({
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="truncate text-[1.0625rem] leading-tight font-extrabold text-ui-ink">
-            {character ? character.name : observerName}
+            {character ? character.name : "Observer"}
           </p>
           {affiliation ? (
             <p className="text-[0.8125rem] leading-snug text-pretty text-ui-soft max-sm:line-clamp-2">

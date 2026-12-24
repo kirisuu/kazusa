@@ -3,11 +3,9 @@
 import type { CharacterSummary } from "@kazusa/client";
 import { BookOpenIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
-import { useTranslations } from "use-intl";
 import { useWikiCharacter } from "@/hooks/use-wiki-editor";
 import { useWikiList } from "@/hooks/use-wiki";
 import { firstName } from "@/lib/format";
-import { useFormatters } from "@/lib/i18n/format";
 import { Button } from "@/ui/button";
 import { Note } from "@/ui/note";
 import { wikiParsers } from "../wiki/search-params";
@@ -28,8 +26,6 @@ export function MemoryTab({
   editing?: boolean;
   onClose?: () => void;
 }) {
-  const t = useTranslations("characters.memory");
-  const fmt = useFormatters();
   const { data, error, isLoading, mutate } = useWikiCharacter(character.id);
   const { data: own } = useWikiList(character.id);
   const [, setParams] = useQueryStates({
@@ -42,29 +38,28 @@ export function MemoryTab({
   const days = pages.filter((p) => p.kind === "day").length;
   const concepts = pages.length - people - days;
   const counts = [
-    people ? t("counts.characters", { count: people }) : null,
-    concepts ? t("counts.concepts", { count: concepts }) : null,
-    days ? t("counts.days", { count: days }) : null,
-  ].filter((part): part is string => part !== null);
+    people ? `${people} ${people === 1 ? "character" : "characters"}` : null,
+    concepts ? `${concepts} ${concepts === 1 ? "concept" : "concepts"}` : null,
+    days ? `${days} ${days === 1 ? "day" : "days"} in a diary` : null,
+  ].filter(Boolean);
 
   return (
     <div className="flex flex-col gap-8">
       <section
-        aria-label={t("keptInMindLabel")}
+        aria-label="Kept in mind"
         className="flex max-w-160 flex-col gap-3"
       >
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-[0.9375rem] font-extrabold">
-            {t("keptInMindTitle", { name: called })}
-          </h3>
+          <h3 className="text-[0.9375rem] font-extrabold">{`What ${called} keeps in mind`}</h3>
           <p className="text-[0.8125rem] text-ui-soft">
-            {t("keptInMindDescription")}
+            Their notes on their life and plans, rewritten by each night’s
+            sleep.
           </p>
         </div>
         {isLoading ? (
-          <Note>{t("reading")}</Note>
+          <Note>Reading…</Note>
         ) : error || !data ? (
-          <Note>{t("readError")}</Note>
+          <Note>{"Couldn't read their memory."}</Note>
         ) : editing ? (
           <MemoryEditor
             id={character.id}
@@ -75,22 +70,20 @@ export function MemoryTab({
         ) : data.memory.text.trim() ? (
           <Prose text={data.memory.text} />
         ) : (
-          <Note>{t("empty", { name: called })}</Note>
+          <Note>{`Nothing yet: ${called} hasn't slept on anything.`}</Note>
         )}
       </section>
 
       <section
-        aria-label={t("wikiLabel", { name: called })}
+        aria-label={`${called}'s wiki`}
         className="flex max-w-160 flex-col gap-3 border-t border-ui-line pt-4"
       >
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-[0.9375rem] font-extrabold">
-            {t("wikiTitle", { name: called })}
-          </h3>
+          <h3 className="text-[0.9375rem] font-extrabold">{`${called}'s own wiki`}</h3>
           <p className="text-[0.8125rem] text-ui-soft">
             {counts.length
-              ? t("wikiDescriptionWithCounts", { summary: fmt.list(counts) })
-              : t("wikiDescriptionEmpty")}
+              ? `Longer memories of ${counts.join(", ")}.`
+              : "Longer memories of people, places and concepts, once they have some."}
           </p>
         </div>
         <Button
@@ -102,7 +95,7 @@ export function MemoryTab({
             void setParams(wikiPatch(null, { agent: character.id }))
           }
         >
-          {t("openWiki", { name: called })}
+          {`Open ${called}'s wiki`}
         </Button>
       </section>
     </div>

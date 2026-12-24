@@ -30,7 +30,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { useChats } from "@/hooks/use-chats";
 import { useClockAnchor, useSimNow } from "@/hooks/use-clock";
@@ -39,13 +38,13 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useObservedChats } from "@/hooks/use-observed-chats";
 import { useTimeline } from "@/hooks/use-timeline";
 import { usePageName } from "@/hooks/use-wiki";
-import { useFormatters } from "@/lib/i18n/format";
+import { formatDayLabel } from "@/lib/format";
 import { groupByNearest } from "@/lib/state/grouping";
 import { useWatchlist } from "@/lib/state/preferences-store";
 import {
   buildChronicle,
   effectiveTimelineKinds,
-  KIND_KEY,
+  KIND_LABEL,
   kindsForPreset,
   matchesEventQuery,
   presetOfKinds,
@@ -67,6 +66,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { createScrollAreaController, ScrollFeed } from "@/ui/scroll-log";
 import { Segmented, SegmentedItem } from "@/ui/segmented";
 import { Chronicle, ChronicleDay, ChroniclePhase } from "@/ui/timeline";
+import { NO_FAVORITES } from "../characters/favorites";
 import { BurstRow, EventRow, HeardRow } from "./event-row";
 import { timelineFilterParsers } from "./search-params";
 import { PaneListButton } from "@/ui/pane-nav";
@@ -93,10 +93,6 @@ const KIND_ICONS: Record<JournalKind, LucideIcon> = {
 };
 
 export function TimelineStage() {
-  const t = useTranslations("timeline");
-  const tTime = useTranslations("time");
-  const tGrouping = useTranslations("characters.grouping");
-  const fmt = useFormatters();
   const [params, setParams] = useQueryStates(timelineFilterParsers, {
     history: "replace",
   });
@@ -178,10 +174,8 @@ export function TimelineStage() {
       characterName: (id) => byId.get(id)?.name ?? id,
       placeName: (id) => places?.byId.get(id)?.name ?? id,
       chatTitle: (id) => chatTitleMap.get(id) ?? id,
-      kindLabel: (kind) => t(`kinds.${KIND_KEY[kind]}`),
-      clockTerms: [t("search.clock"), t("search.speed")],
     }),
-    [byId, places, chatTitleMap, t],
+    [byId, places, chatTitleMap],
   );
 
   const filtered = useMemo(
@@ -230,7 +224,7 @@ export function TimelineStage() {
   const matchedGroup = useMemo(() => {
     if (watchOnly || actorParam.length <= 1) return null;
     const set = new Set(actorParam);
-    const groups = groupByNearest(characters, pageName, tGrouping("noGroup"));
+    const groups = groupByNearest(characters, pageName);
     return (
       groups.find(
         (g) =>
@@ -238,30 +232,27 @@ export function TimelineStage() {
           g.members.every((m) => set.has(m.id)),
       )?.label ?? null
     );
-  }, [watchOnly, actorParam, characters, pageName, tGrouping]);
+  }, [watchOnly, actorParam, characters, pageName]);
 
   const followingLabel = watchOnly
-    ? t("sidebar.favorites")
+    ? "Favorites"
     : matchedGroup
       ? matchedGroup
       : actorParam.length === 1
         ? (byId.get(actorParam[0])?.name ?? actorParam[0])
         : actorParam.length > 1
-          ? t("sidebar.followingMany", {
-              name: byId.get(actorParam[0])?.name ?? actorParam[0],
-              others: actorParam.length - 1,
-            })
+          ? `${byId.get(actorParam[0])?.name ?? actorParam[0]} +${actorParam.length - 1}`
           : null;
 
   return (
     <section
-      aria-label={t("stage.label")}
+      aria-label="Timeline"
       className="@container/stage flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <header className="flex flex-col gap-2.5 border-b border-ui-line px-5 py-3 max-md:px-3.5 @[48rem]/stage:flex-row @[48rem]/stage:items-center @[48rem]/stage:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="shrink-0 text-[0.9375rem] leading-tight font-extrabold">
-            {t("stage.title")}
+            Timeline
           </h2>
           {running ? (
             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ui-accent-tint px-2 py-0.5 text-[0.6875rem] font-extrabold text-ui-accent-ink">
@@ -269,11 +260,11 @@ export function TimelineStage() {
                 <span className="absolute inset-0 rounded-full bg-ui-accent motion-safe:animate-ui-ping" />
                 <span className="relative size-1.5 rounded-full bg-ui-accent-ink" />
               </span>
-              {t("stage.live")}
+              Live
             </span>
           ) : anchor ? (
             <span className="inline-flex shrink-0 items-center rounded-full bg-ui-tint px-2 py-0.5 text-[0.6875rem] font-bold text-ui-soft">
-              {tTime("paused")}
+              Paused
             </span>
           ) : null}
           {followingLabel ? (
@@ -286,8 +277,8 @@ export function TimelineStage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
-            aria-label={t("stage.searchEvents")}
-            placeholder={t("stage.searchEvents")}
+            aria-label="Search events"
+            placeholder="Search events"
             value={query}
             onChange={(event) =>
               void setParams({ "tl.q": event.target.value || null })
@@ -295,7 +286,7 @@ export function TimelineStage() {
             className="h-9 min-w-36 flex-1 bg-ui-ground @[48rem]/stage:w-44 @[48rem]/stage:flex-none"
           />
           <Segmented<TimelinePreset>
-            aria-label={t("stage.detailLevel")}
+            aria-label="Detail level"
             className="@max-[48rem]/stage:order-last @max-[48rem]/stage:flex @max-[48rem]/stage:w-full"
             value={preset}
             onValueChange={(next) => {
@@ -306,15 +297,9 @@ export function TimelineStage() {
               }
             }}
           >
-            <SegmentedItem value="highlights">
-              {t("presets.highlights")}
-            </SegmentedItem>
-            <SegmentedItem value="activity">
-              {t("presets.activity")}
-            </SegmentedItem>
-            <SegmentedItem value="everything">
-              {t("presets.everything")}
-            </SegmentedItem>
+            <SegmentedItem value="highlights">Highlights</SegmentedItem>
+            <SegmentedItem value="activity">Activity</SegmentedItem>
+            <SegmentedItem value="everything">Everything</SegmentedItem>
           </Segmented>
           <KindFilterPopover
             effectiveKinds={kinds}
@@ -357,7 +342,7 @@ export function TimelineStage() {
         ) : timeline.error && timeline.events.length === 0 ? (
           <div className="m-auto max-w-96 p-6">
             <Note>
-              {t("errors.loadTimeline", { message: timeline.error.message })}
+              {`Couldn't load the timeline: ${timeline.error.message}`}
             </Note>
           </div>
         ) : rows.length === 0 ? (
@@ -383,7 +368,7 @@ export function TimelineStage() {
           )
         ) : (
           <ScrollFeed
-            label={t("stage.eventsLabel")}
+            label="Events"
             controller={scrollController}
             onScroll={handleScroll}
             overlay={
@@ -400,14 +385,14 @@ export function TimelineStage() {
                       scrollController.scrollToStart();
                     }}
                   >
-                    {t("stage.newEvents", { count: pending })}
+                    {pending === 1 ? "1 new event" : `${pending} new events`}
                   </Button>
                 </div>
               ) : null
             }
           >
             <Chronicle
-              label={t("stage.worldEventsLabel")}
+              label="World events"
               busy={timeline.isLoadingMore}
               className="mx-auto w-full max-w-4xl pt-2"
             >
@@ -417,7 +402,7 @@ export function TimelineStage() {
                     <ChronicleDay
                       key={row.key}
                       id={`timeline-day-${row.start}`}
-                      label={fmt.dayLabel(row.start, now)}
+                      label={formatDayLabel(row.start, now)}
                     />
                   );
                 }
@@ -426,7 +411,7 @@ export function TimelineStage() {
                     <ChroniclePhase
                       key={row.key}
                       icon={PHASE_ICON[row.phase]}
-                      label={fmt.phase(row.phase)}
+                      label={row.phase}
                     />
                   );
                 }
@@ -472,9 +457,7 @@ export function TimelineStage() {
               {timeline.error ? (
                 <>
                   <p className="text-xs font-semibold text-ui-soft">
-                    {t("errors.loadEarlier", {
-                      message: timeline.error.message,
-                    })}
+                    {`Couldn't load earlier events: ${timeline.error.message}`}
                   </p>
                   <Button
                     tone="soft"
@@ -482,7 +465,7 @@ export function TimelineStage() {
                     pending={timeline.isLoadingMore}
                     onClick={() => void timeline.loadMore()}
                   >
-                    {t("actions.tryAgain")}
+                    Try again
                   </Button>
                 </>
               ) : timeline.hasMore ? (
@@ -492,11 +475,11 @@ export function TimelineStage() {
                   pending={timeline.isLoadingMore}
                   onClick={() => void timeline.loadMore()}
                 >
-                  {t("actions.loadEarlier")}
+                  Load earlier events
                 </Button>
               ) : (
                 <p className="text-xs font-semibold text-ui-soft">
-                  {t("stage.beginning")}
+                  Beginning of the world
                 </p>
               )}
             </footer>
@@ -521,13 +504,11 @@ function KindFilterPopover({
     nextInFacet: readonly JournalKind[],
   ) => boolean;
 }) {
-  const t = useTranslations("timeline");
-  const tUi = useTranslations("ui");
   const phone = useMediaQuery("(max-width: 767px)");
   const trigger = (
     <IconButton
-      label={t("filters.eventTypes")}
-      title={t("filters.filterEventTypes")}
+      label="Event types"
+      title="Filter event types"
       tone={isCustom ? "primary" : "soft"}
       size="md"
       className={cx(isCustom && "inset-ring-2 inset-ring-ui-primary")}
@@ -536,7 +517,6 @@ function KindFilterPopover({
   const content = (
     <div className="flex flex-col">
       {TIMELINE_FACETS.map((facet) => {
-        const facetLabel = t(`facets.${facet.id}`);
         if (facet.kinds.length === 1) {
           const kind = facet.kinds[0];
           const Icon = KIND_ICONS[kind];
@@ -547,7 +527,7 @@ function KindFilterPopover({
               checked={checked}
               disabled={checked && effectiveKinds.length === 1}
               icon={<Icon />}
-              label={facetLabel}
+              label={facet.label}
               className="min-h-8 py-1"
               onCheckedChange={(next, details) => {
                 if (!onToggleSingle(kind, next === true)) {
@@ -563,7 +543,7 @@ function KindFilterPopover({
         return (
           <CheckList<JournalKind>
             key={facet.id}
-            label={facetLabel}
+            label={facet.label}
             allValues={[...facet.kinds]}
             value={[...inFacet]}
             className="gap-0"
@@ -578,7 +558,7 @@ function KindFilterPopover({
               disabled={
                 inFacet.length > 0 && inFacet.length === effectiveKinds.length
               }
-              label={facetLabel}
+              label={facet.label}
               className="min-h-8 py-1"
             />
             <div className="flex flex-col ps-5">
@@ -591,7 +571,7 @@ function KindFilterPopover({
                     value={kind}
                     disabled={checked && effectiveKinds.length === 1}
                     icon={<Icon />}
-                    label={t(`kinds.${KIND_KEY[kind]}`)}
+                    label={KIND_LABEL[kind]}
                     className="min-h-7.5 py-0.5 text-[0.8125rem]"
                   />
                 );
@@ -609,7 +589,7 @@ function KindFilterPopover({
         <DrawerTrigger render={trigger}>
           <ListFilterIcon aria-hidden />
         </DrawerTrigger>
-        <DrawerPanel title={t("filters.eventTypes")} handle={tUi("close")} fit>
+        <DrawerPanel title="Event types" handle="Close" fit>
           <div className="overflow-y-auto px-3 pt-3 pb-1">{content}</div>
         </DrawerPanel>
       </Drawer>
@@ -622,7 +602,7 @@ function KindFilterPopover({
         <ListFilterIcon aria-hidden />
       </PopoverTrigger>
       <PopoverContent
-        aria-label={t("filters.eventTypes")}
+        aria-label="Event types"
         className="max-h-[min(36rem,var(--available-height,80dvh))] w-[min(17rem,calc(100vw-2rem))] gap-1 overflow-y-auto p-2.5"
       >
         {content}
@@ -652,14 +632,10 @@ function EmptyChronicle({
   onLoadMore: () => void;
   onReset: () => void;
 }) {
-  const t = useTranslations("timeline");
-
   if (watchOnly && watchlistCount === 0) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <EmptySeats title={t("empty.noFavoritesTitle")}>
-          {t("empty.noFavoritesBody")}
-        </EmptySeats>
+        <EmptySeats title="No favorites yet">{NO_FAVORITES}</EmptySeats>
       </div>
     );
   }
@@ -667,7 +643,7 @@ function EmptyChronicle({
     return (
       <div className="flex flex-1 items-center justify-center">
         <EmptySeats
-          title={t("empty.noSearchMatchesTitle", { query: query.trim() })}
+          title={`Nothing matches “${query.trim()}”`}
           action={
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               {hasMore || error ? (
@@ -677,18 +653,18 @@ function EmptyChronicle({
                   pending={isLoadingMore}
                   onClick={onLoadMore}
                 >
-                  {error ? t("actions.tryAgain") : t("actions.searchEarlier")}
+                  {error ? "Try again" : "Search earlier events"}
                 </Button>
               ) : null}
               <Button tone="primary" size="sm" onClick={onReset}>
-                {t("actions.showEverything")}
+                Show everything
               </Button>
             </div>
           }
         >
           {error
-            ? t("errors.loadEarlier", { message: error.message })
-            : t("empty.noSearchMatchesBody")}
+            ? `Couldn't load earlier events: ${error.message}`
+            : "Search checks loaded events. Try another word or load earlier history."}
         </EmptySeats>
       </div>
     );
@@ -697,14 +673,14 @@ function EmptyChronicle({
     return (
       <div className="flex flex-1 items-center justify-center">
         <EmptySeats
-          title={t("empty.noFilterMatchesTitle")}
+          title="No events match these filters"
           action={
             <Button tone="soft" size="sm" onClick={onReset}>
-              {t("actions.showEverything")}
+              Show everything
             </Button>
           }
         >
-          {t("empty.noFilterMatchesBody")}
+          Try widening the detail level or picking another person.
         </EmptySeats>
       </div>
     );
@@ -714,11 +690,9 @@ function EmptyChronicle({
       <span className="grid size-14 place-items-center rounded-[1.25rem] bg-ui-tint text-ui-primary motion-safe:animate-ui-bob [&_svg]:size-6">
         <HistoryIcon aria-hidden />
       </span>
-      <h2 className="text-lg font-extrabold">
-        {t("empty.nothingRecordedTitle")}
-      </h2>
+      <h2 className="text-lg font-extrabold">Nothing recorded yet</h2>
       <p className="text-sm text-pretty text-ui-soft">
-        {t("empty.nothingRecordedBody")}
+        Events appear here as characters act, travel, meet, and dream.
       </p>
     </div>
   );

@@ -8,7 +8,6 @@ import {
   PlusIcon,
 } from "lucide-react";
 import { memo } from "react";
-import { useTranslations } from "use-intl";
 import { Button } from "@/ui/button";
 import { cx } from "@/ui/cx";
 import { Segmented, SegmentedItem } from "@/ui/segmented";
@@ -30,15 +29,14 @@ export const MapControls = memo(function MapControls({
   onFit: () => void;
   onFindMe?: () => void;
 }) {
-  const t = useTranslations("world.map.controls");
   return (
     <Toolbar
-      label={t("toolbarLabel")}
+      label="Map"
       orientation="vertical"
       className="absolute right-3 bottom-3 z-20"
     >
       <ToolbarIconButton
-        label={t("zoomIn")}
+        label="Zoom in"
         shortcut="+"
         tooltipSide="left"
         onClick={onZoomIn}
@@ -46,7 +44,7 @@ export const MapControls = memo(function MapControls({
         <PlusIcon aria-hidden />
       </ToolbarIconButton>
       <ToolbarIconButton
-        label={t("zoomOut")}
+        label="Zoom out"
         shortcut="-"
         tooltipSide="left"
         onClick={onZoomOut}
@@ -55,7 +53,7 @@ export const MapControls = memo(function MapControls({
       </ToolbarIconButton>
       <ToolbarSeparator />
       <ToolbarIconButton
-        label={t("fitAll")}
+        label="Show the whole map"
         shortcut="0"
         tooltipSide="left"
         onClick={onFit}
@@ -64,7 +62,7 @@ export const MapControls = memo(function MapControls({
       </ToolbarIconButton>
       {onFindMe ? (
         <ToolbarIconButton
-          label={t("findMe")}
+          label="Where you are"
           tooltipSide="left"
           onClick={onFindMe}
         >
@@ -87,10 +85,9 @@ export function PlanePicker({
   people: ReadonlyMap<string, number>;
   onPlaneChange: (plane: string) => void;
 }) {
-  const t = useTranslations("world.map.planes");
   return (
     <Segmented
-      aria-label={t("label")}
+      aria-label="Map plane"
       value={plane}
       onValueChange={(value) => value !== null && onPlaneChange(value)}
       className="max-w-full shrink overflow-x-auto ui-raised"
@@ -101,7 +98,7 @@ export function PlanePicker({
           value={option}
           className="flex shrink-0 items-center gap-1.5 capitalize"
         >
-          {option || t("elsewhere")}
+          {option || "Elsewhere"}
           {people.get(option) ? (
             <span className="text-[11px] tabular-nums opacity-70">
               {people.get(option)}
@@ -156,7 +153,6 @@ export function ArrangeButton({
   disabled: boolean;
   onClick: () => void;
 }) {
-  const t = useTranslations("world.map.arrange");
   return (
     <Button
       icon={<MoveIcon aria-hidden />}
@@ -164,7 +160,7 @@ export function ArrangeButton({
       onClick={onClick}
       className="ui-raised max-md:hidden"
     >
-      {t("button")}
+      Arrange
     </Button>
   );
 }
@@ -180,7 +176,6 @@ export function ArrangeBar({
   onCancel: () => void;
   onSave: () => Promise<void>;
 }) {
-  const t = useTranslations("world.map.arrange");
   return (
     <div
       className={cx(
@@ -189,14 +184,16 @@ export function ArrangeBar({
       )}
     >
       <p className="me-auto min-w-48 text-xs text-ui-soft">
-        {replacedAll ? t("replacedAllNote") : t("dragNote")}
+        {replacedAll
+          ? "Saving replaces where every place on this map is drawn."
+          : "Drag places, or focus one and use the arrow keys. Travel times stay the same."}
       </p>
       <Button tone="ghost" onClick={onAutoArrange}>
-        {t("autoArrange")}
+        Auto-arrange
       </Button>
-      <Button onClick={onCancel}>{t("cancel")}</Button>
-      <Button tone="primary" pendingAnnouncement={t("saving")} onClick={onSave}>
-        {t("saveLayout")}
+      <Button onClick={onCancel}>Cancel</Button>
+      <Button tone="primary" pendingAnnouncement="Saving" onClick={onSave}>
+        Save layout
       </Button>
     </div>
   );

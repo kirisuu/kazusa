@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   withNuqsTestingAdapter,
   type UrlUpdateEvent,
 } from "nuqs/adapters/testing";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { render } from "@/lib/i18n/testing";
 import { buildPlaceIndex } from "@/lib/location/places";
 import {
   resetPreferences,
@@ -160,8 +165,8 @@ vi.mock("./sections", async () => {
   const { GlobeIcon, MessagesSquareIcon } = await import("lucide-react");
   return {
     useSections: () => [
-      { id: "world", icon: GlobeIcon },
-      { id: "chats", icon: MessagesSquareIcon },
+      { id: "world", label: "World", icon: GlobeIcon },
+      { id: "chats", label: "Chats", icon: MessagesSquareIcon },
     ],
   };
 });
@@ -172,6 +177,8 @@ vi.mock("../settings/settings-sidebar", async () => {
     useAllowedSettingsCategories: () => [
       {
         id: "context",
+        label: "Context",
+        description: "Memory window and prompt limits",
         icon: HistoryIcon,
       },
     ],

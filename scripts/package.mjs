@@ -75,7 +75,6 @@ const INCLUDED = [
   "package-lock.json",
   "scripts/build-plugin.mjs",
   "scripts/dev.mjs",
-  "scripts/drive-letter.mjs",
   "scripts/picture.mjs",
   "scripts/plugin-startup.mjs",
   "scripts/system-agent.mjs",
@@ -91,6 +90,7 @@ const EXCLUDED = [
   // The recall bench and its 7 MB of vectors: a measuring tool, not the app.
   /^apps\/kazusa\/plugins\/kazusa\/src\/messaging\/recall-bench\//,
 ];
+const WORKSPACE_LINKS = ["@kazusa/plugin", "@kazusa/web", "@openrp-ai/kazusa"];
 // Windows refuses paths over 260 characters, and the install folder takes up to 70.
 const LONGEST_PATH = 190;
 
@@ -160,14 +160,11 @@ function installForTarget(stage, target) {
     ],
     stage,
   );
-  // npm links every workspace into `node_modules`, and symlinks don't survive an
-  // installer. Only the client is imported by name, so it goes in as files.
+  // Workspace symlinks don't survive an installer. Only the client is imported.
   const modules = path.join(stage, "node_modules");
-  for (const entry of readdirSync(modules, {
-    recursive: true,
-    withFileTypes: true,
-  }))
-    if (entry.isSymbolicLink()) rmSync(path.join(entry.parentPath, entry.name));
+  for (const link of WORKSPACE_LINKS)
+    rmSync(path.join(modules, link), { force: true });
+  rmSync(path.join(modules, "@kazusa/client"), { force: true });
   cpSync(
     path.join(stage, "packages/client"),
     path.join(modules, "@kazusa/client"),

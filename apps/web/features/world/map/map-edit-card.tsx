@@ -11,12 +11,7 @@ import {
 import { areaPath, placeName, type PlaceIndex } from "@/lib/location/places";
 import type { MapEditPick } from "@/lib/state/map-edit-store";
 import type { PickOption } from "@/ui/combobox";
-import {
-  PlacePanel,
-  RoadPanel,
-  useEditLabels,
-  type PlaceRoad,
-} from "./map-editor";
+import { editLabel, PlacePanel, RoadPanel, type PlaceRoad } from "./map-editor";
 
 /** What the editor's card can do to the draft. */
 export interface MapEditActions {
@@ -57,7 +52,6 @@ export function MapEditCard({
   roads: ReadonlyMap<string, Road>;
   actions: MapEditActions;
 }) {
-  const editLabel = useEditLabels();
   const nameOf = (id: string) => placeName(world, id);
   const everywhere = useMemo(() => optionsOf(world, world), [world]);
   const onPlane = useMemo(() => optionsOf(plane, world), [plane, world]);

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
-import { useTranslations } from "use-intl";
 import {
   fetchVoiceCast,
   speakLine,
@@ -39,7 +38,6 @@ export function useHearLine(): {
   readonly hearing: string | undefined;
   readonly hear: (key: string, line: HeardLine) => Promise<void>;
 } {
-  const t = useTranslations("hooks.voice");
   const cast = useVoiceCast();
   const [hearing, setHearing] = useState<string | undefined>(undefined);
   // Only the last line asked for plays: one made sooner never cuts it off.
@@ -61,10 +59,10 @@ export function useHearLine(): {
       });
       if (asked !== latest.current) return;
       if (clip) await playVoice(clip);
-      else toast.error(t("noVoice"));
+      else toast.error("This line has no voice to be heard in.");
     } catch (failure) {
       if (asked !== latest.current) return;
-      toast.error(t("playError"), {
+      toast.error("Couldn't play the line", {
         description:
           failure instanceof Error ? failure.message : String(failure),
       });

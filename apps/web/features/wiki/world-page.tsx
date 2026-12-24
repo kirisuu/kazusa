@@ -8,7 +8,6 @@ import type {
 import { PencilIcon, StarIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { type ReactNode, useEffect, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { toggleWatch, useWatchlist } from "@/lib/state/preferences-store";
@@ -41,6 +40,15 @@ import { useRefreshWiki } from "./refresh";
 import { wikiParsers, type PagePart } from "./search-params";
 import { CastNotes, WhoKnows } from "./who-knows";
 
+const PART_LABEL: Readonly<Record<PagePart, string>> = {
+  page: "Page",
+  people: "Characters",
+  looks: "Looks",
+  memory: "Memory",
+  voice: "Voice",
+  backdrop: "Backdrop",
+};
+
 /**
  * A World Wiki page, read or written in place. Reading, it is an article with
  * the box of facts beside it, under a line of tabs that also holds what can be
@@ -60,7 +68,6 @@ export function WorldPage({
    */
   castNav?: ReactNode;
 }) {
-  const t = useTranslations("wiki");
   const read = useWikiPage(id);
   const { data: reach } = useWikiReach(id);
   const [params, setParams] = useQueryStates({
@@ -149,7 +156,7 @@ export function WorldPage({
 
   if (editing && part === "page")
     return (
-      <Sheet label={t("worldPage.editingSheetLabel", { name })}>
+      <Sheet label={`Editing ${name}`}>
         <PageEditor
           key={`${id}:world:${raw ? "raw" : "form"}`}
           id={id}
@@ -179,7 +186,7 @@ export function WorldPage({
       icon={<PencilIcon aria-hidden />}
       onClick={() => edit(true)}
     >
-      {t("actions.edit")}
+      Edit
     </Button>
   );
 
@@ -202,7 +209,7 @@ export function WorldPage({
     <>
       {favorite && !editInMenu ? (
         <IconButton
-          label={starred ? t("menu.unfavorite") : t("menu.favorite")}
+          label={starred ? "Unfavorite" : "Favorite"}
           size="md"
           aria-pressed={starred}
           className="aria-pressed:text-ui-primary [&[aria-pressed=true]_svg]:fill-current"
@@ -249,7 +256,7 @@ export function WorldPage({
   );
 
   const body = read.isLoading ? null : read.error ? (
-    <Note>{t("page.loadError")}</Note>
+    <Note>{"Couldn't read this page."}</Note>
   ) : page ? (
     <PageArticle
       page={page}
@@ -266,12 +273,12 @@ export function WorldPage({
             icon={<PencilIcon aria-hidden />}
             onClick={() => edit(true)}
           >
-            {t("worldPage.writeIt")}
+            Write it
           </Button>
         ) : undefined
       }
     >
-      {t("worldPage.empty")}
+      Nothing written yet.
     </Note>
   );
 
@@ -307,15 +314,13 @@ export function WorldPage({
         }
       >
         <TabsList
-          label={t("worldPage.partsLabel", { name })}
+          label={`Parts of ${name}`}
           end={actions}
           className="sticky top-0 z-10 -mx-8 bg-ui-surface px-8 pt-2 max-lg:-mx-6 max-lg:px-6 max-md:-mx-4 max-md:px-4"
         >
           {parts.map((one) => (
             <TabsTab key={one} value={one}>
-              {one === "people" && cast
-                ? t("worldPage.parts.relationships")
-                : t(`worldPage.parts.${one}`)}
+              {one === "people" && cast ? "Relationships" : PART_LABEL[one]}
             </TabsTab>
           ))}
         </TabsList>

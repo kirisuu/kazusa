@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useLocale, useTranslations } from "use-intl";
 import { useProviderLabel } from "@/hooks/use-providers";
 import { usePortraits } from "@/hooks/use-scene";
 import { firstName } from "@/lib/format";
@@ -54,14 +53,13 @@ const ACCEPT = ["audio/*", ".wav", ".mp3", ".m4a", ".ogg", ".webm"];
 /** The moods offered to test with: enough to hear the range. */
 const MAX_MOODS = 8;
 /** Offered when they have no faces yet. */
-const DEFAULT_MOODS = ["happy", "sad", "angry", "shy", "surprised"] as const;
+const DEFAULT_MOODS = ["happy", "sad", "angry", "shy", "surprised"];
 
 const describe = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** Records the microphone until stopped, then hands the recording on. */
 function useRecorder(onDone: (recording: Blob) => void) {
-  const t = useTranslations("characters.voice");
   const recorder = useRef<MediaRecorder | undefined>(undefined);
   const [seconds, setSeconds] = useState<number | undefined>(undefined);
 
@@ -116,7 +114,7 @@ function useRecorder(onDone: (recording: Blob) => void) {
     seconds,
     start: () =>
       start().catch((error: unknown) =>
-        toast.error(t("microphoneError"), {
+        toast.error("Couldn't use the microphone", {
           description: describe(error),
         }),
       ),
@@ -141,7 +139,6 @@ function VoicePicker({
   disabled: boolean;
   onPick: (id: string) => Promise<boolean>;
 }) {
-  const t = useTranslations("characters.voice");
   const nameOf = (id: string | null | undefined) =>
     voices.find((one) => one.id === id)?.name ?? id ?? "";
   const [chosen, setChosen] = useState<string | undefined>(undefined);
@@ -181,12 +178,18 @@ function VoicePicker({
     >
       <div className="relative">
         <ComboboxInput
-          aria-label={t("voiceLabel")}
-          placeholder={library ? t("searchOrPasteId") : t("searchVoices")}
+          aria-label="Voice"
+          placeholder={library ? "Search or paste an ID" : "Search voices"}
           className="h-10 w-full rounded-[0.875rem] bg-ui-ground px-3.5 text-sm font-semibold text-ui-ink inset-ring inset-ring-ui-line outline-none placeholder:font-normal placeholder:text-ui-soft focus-visible:inset-ring-2 focus-visible:inset-ring-ui-primary"
         />
       </div>
-      <ComboboxPopup emptyText={library ? t("emptyLibrary") : t("emptyVoices")}>
+      <ComboboxPopup
+        emptyText={
+          library
+            ? "Not here. Paste an ID from the Voice Library."
+            : "No voice by that name."
+        }
+      >
         {matching.map((one) => (
           <ComboboxOption key={one.id} value={one.id} label={one.name}>
             {one.name}
@@ -202,7 +205,7 @@ function VoicePicker({
             }}
           >
             {(state: { pending: boolean; query: string }) =>
-              t("useId", { id: state.query.trim() })
+              `Use ID ${state.query.trim()}`
             }
           </ComboboxCreate>
         ) : null}
@@ -225,7 +228,6 @@ function VoiceRow({
   inUse: boolean;
   onRemove: () => void;
 }) {
-  const t = useTranslations("characters.voice");
   return (
     <li className="flex items-center gap-3 py-2 ps-3.5 pe-1.5">
       <span
@@ -242,14 +244,10 @@ function VoiceRow({
       </div>
       {inUse ? (
         <span className="shrink-0 text-xs font-semibold text-ui-primary">
-          {t("inUse")}
+          In use
         </span>
       ) : null}
-      <IconButton
-        label={t("removeVoice", { title })}
-        size="md"
-        onClick={onRemove}
-      >
+      <IconButton label={`Remove ${title}`} size="md" onClick={onRemove}>
         <XIcon aria-hidden />
       </IconButton>
     </li>
@@ -263,8 +261,6 @@ function VoiceRow({
  * speak, and a line to test with a mood.
  */
 export function VoiceTab({ character }: { character: CharacterSummary }) {
-  const t = useTranslations("characters.voice");
-  const locale = useLocale();
   const called = firstName(character.name);
   const { data, error, mutate } = useSWR<VoiceResponse, Error>(
     [VOICE_KEY, character.id] as const,
@@ -323,7 +319,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
       if (clip && asked === latest.current) await playVoice(clip);
     } catch (failure) {
       if (asked !== latest.current) return;
-      toast.error(t("hearError", { name: called }), {
+      toast.error(`Couldn't hear ${called}`, {
         description: describe(failure),
       });
     } finally {
@@ -339,7 +335,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
       setDescribing(false);
       return true;
     } catch (failure) {
-      toast.error(t("assignError", { name: called }), {
+      toast.error(`Couldn't give ${called} that voice`, {
         description: describe(failure),
       });
       return false;
@@ -353,9 +349,14 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
       void make(async () => recordVoice(character.id, await toWav(recording))),
   );
 
-  if (error && !data) return <Note>{t("readError")}</Note>;
-  if (!data) return <Note>{t("loading", { name: called })}</Note>;
-  if (!model) return <Note>{t("noModel")}</Note>;
+  if (error && !data) return <Note>{"Couldn't read their voice."}</Note>;
+  if (!data) return <Note>{`Listening for ${called}'s voice…`}</Note>;
+  if (!model)
+    return (
+      <Note>
+        No voice model can be heard right now. Settings → Voice says why.
+      </Note>
+    );
 
   const voice = data.voice;
   const recording = recorder.seconds !== undefined;
@@ -367,16 +368,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
         .map((portrait) => portrait.mood),
     ),
   ].slice(0, MAX_MOODS);
-  const moodButtons = [
-    { key: "plain", mood: "", label: t("plainMood") },
-    ...(moods.length
-      ? moods.map((mood) => ({ key: mood, mood, label: mood }))
-      : DEFAULT_MOODS.map((mood) => ({
-          key: mood,
-          mood,
-          label: t(`defaultMoods.${mood}`),
-        }))),
-  ];
+  const offered = moods.length ? moods : DEFAULT_MOODS;
   // A voice from the library is the model's too, though not listed yet.
   const voices =
     voice?.source === "preset" &&
@@ -389,7 +381,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
     void mutate(saveVoiceStyle(character.id, style), { revalidate: false })
       .then(() => setStyle(undefined))
       .catch((failure: unknown) =>
-        toast.error(t("saveStyleError"), {
+        toast.error("Couldn't save the speaking style", {
           description: describe(failure),
         }),
       );
@@ -398,7 +390,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
     void mutate(deleteVoice(character.id, which), { revalidate: false })
       .then(changed)
       .catch((failure: unknown) =>
-        toast.error(t("removeError"), {
+        toast.error("Couldn't remove the voice", {
           description: describe(failure),
         }),
       );
@@ -418,14 +410,14 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
       <section aria-labelledby="voice-heading" className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between gap-3">
           <h3 id="voice-heading" className="text-sm font-bold text-ui-ink">
-            {t("voiceLabel")}
+            Voice
           </h3>
           <span className="truncate text-xs text-ui-soft">{model.name}</span>
         </div>
 
         {data.picks.length > 0 || kept ? (
           <ul
-            aria-label={t("voicesListLabel", { name: called })}
+            aria-label={`${called}'s voices`}
             className="flex flex-col divide-y divide-ui-line overflow-hidden rounded-2xl bg-ui-ground inset-ring inset-ring-ui-line"
           >
             {data.picks.map((one) => (
@@ -449,15 +441,13 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
                 }
                 title={
                   kept.source === "description"
-                    ? (kept.description ?? t("designedVoice"))
-                    : (kept.file ?? t("recording"))
+                    ? (kept.description ?? "Designed voice")
+                    : (kept.file ?? "Recording")
                 }
                 detail={[
-                  kept.source === "description"
-                    ? t("designed")
-                    : t("recording"),
-                  t("seconds", { seconds: kept.seconds }),
-                  new Date(kept.saved).toLocaleDateString(locale, {
+                  kept.source === "description" ? "Designed" : "Recording",
+                  `${kept.seconds} s`,
+                  new Date(kept.saved).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric",
                   }),
@@ -468,7 +458,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
             ) : null}
           </ul>
         ) : (
-          <p className="text-sm text-ui-soft">{t("noVoiceYet")}</p>
+          <p className="text-sm text-ui-soft">No voice yet.</p>
         )}
 
         {pickable ? (
@@ -482,19 +472,17 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
             />
             {model.library ? (
               <p className="text-xs text-ui-soft">
-                {t.rich("libraryHint", {
-                  link: (chunks) => (
-                    <a
-                      href={model.library}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-ui-ink underline-offset-4 hover:underline"
-                    >
-                      {chunks}
-                      <ArrowUpRightIcon aria-hidden className="size-3" />
-                    </a>
-                  ),
-                })}
+                Find more in the{" "}
+                <a
+                  href={model.library}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 font-semibold text-ui-ink underline-offset-4 hover:underline"
+                >
+                  Voice Library
+                  <ArrowUpRightIcon aria-hidden className="size-3" />
+                </a>{" "}
+                and paste its ID here.
               </p>
             ) : null}
           </div>
@@ -510,8 +498,8 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
               )
             }
             onReject={() =>
-              toast.error(t("notRecordingTitle"), {
-                description: t("notRecordingDescription"),
+              toast.error("That isn't a recording", {
+                description: "Use a WAVE, MP3, M4A or WebM file.",
               })
             }
           >
@@ -528,7 +516,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
                     icon={<CircleStopIcon aria-hidden />}
                     onClick={recorder.stop}
                   >
-                    {t("stopRecording", { seconds: recorder.seconds ?? 0 })}
+                    {`Stop (${recorder.seconds} s)`}
                   </Button>
                 ) : (
                   <Button
@@ -538,7 +526,7 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
                     disabled={busy}
                     onClick={() => void recorder.start()}
                   >
-                    {kept ? t("recordAgain") : t("record")}
+                    {kept ? "Record again" : "Record"}
                   </Button>
                 )}
                 <FileDropTrigger
@@ -546,10 +534,10 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
                   className={buttonClass({ tone: "soft" })}
                 >
                   <UploadIcon aria-hidden />
-                  {t("upload")}
+                  Upload
                 </FileDropTrigger>
                 <span className="text-xs text-ui-soft">
-                  {t("recordingLengthHint")}
+                  10 to 30 s of them alone
                 </span>
               </div>
             )}
@@ -572,8 +560,8 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
               }}
             >
               <TextareaField
-                label={t("describeLabel")}
-                placeholder={t("describePlaceholder")}
+                label="Describe the voice"
+                placeholder="a calm, low-voiced girl"
                 value={description}
                 onValueChange={setDescription}
                 autoFocus
@@ -587,10 +575,10 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
                   pending={making}
                   disabled={!description.trim()}
                 >
-                  {t("makeVoice")}
+                  Make voice
                 </Button>
                 <Button tone="ghost" onClick={() => setDescribing(false)}>
-                  {t("cancel")}
+                  Cancel
                 </Button>
               </div>
             </form>
@@ -602,28 +590,26 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
               className="self-start"
               onClick={() => setDescribing(true)}
             >
-              {t("designVoice")}
+              Design a voice
             </Button>
           )
         ) : null}
 
         {!pickable && !model.clone && !model.describe ? (
-          <Note>{t("modelOffersNoVoices", { model: model.name })}</Note>
+          <Note>{`${model.name} offers no voices. Pick another model in Settings.`}</Note>
         ) : null}
       </section>
 
       {voice ? (
         <>
           <TextField
-            label={t("speakingStyleLabel")}
-            placeholder={t("speakingStylePlaceholder")}
+            label="Speaking style"
+            placeholder="cheerful, energetic"
             // A recording already sounds like them: it's given the mood alone.
             description={
               voice.source === "preset"
-                ? t("speakingStylePresetHint")
-                : voice.source === "description"
-                  ? t("speakingStyleDesignedHint", { name: called })
-                  : t("speakingStyleRecordingHint", { name: called })
+                ? "Optional. Said before each line, with the face's mood."
+                : `Not used with a ${voice.source === "description" ? "designed voice" : "recording"}, which already sounds like ${called}: lines get only the face's mood. Used with a picked voice.`
             }
             value={style ?? data.style ?? ""}
             onValueChange={setStyle}
@@ -635,24 +621,24 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
 
           <div className="flex flex-col gap-3">
             <TextField
-              label={t("testVoiceLabel")}
-              placeholder={t("testVoicePlaceholder")}
-              description={t("testVoiceDescription")}
+              label="Test voice"
+              placeholder="Type a line to hear"
+              description="In scenes, each line's mood is one from the Looks tab."
               value={said}
               onValueChange={setLine}
             />
             <div className="flex flex-wrap gap-2">
-              {moodButtons.map(({ key, mood, label }) => (
+              {["plain", ...offered].map((mood) => (
                 <Button
-                  key={key}
+                  key={mood}
                   size="sm"
                   tone="soft"
                   icon={<PlayIcon aria-hidden />}
-                  pending={hearing === mood}
+                  pending={hearing === (mood === "plain" ? "" : mood)}
                   disabled={!said.trim() || busy || hearing !== undefined}
-                  onClick={() => void hear(mood)}
+                  onClick={() => void hear(mood === "plain" ? "" : mood)}
                 >
-                  {label}
+                  {mood}
                 </Button>
               ))}
             </div>
@@ -670,26 +656,18 @@ export function VoiceTab({ character }: { character: CharacterSummary }) {
           danger
           title={
             removingPick
-              ? t("removePickTitle", {
-                  name: called,
-                  provider: keptLabel(removingPick.kept),
-                })
-              : t("deleteRecordingTitle", { name: called })
+              ? `Remove ${called}'s ${keptLabel(removingPick.kept)} voice?`
+              : `Delete ${called}'s recording?`
           }
           description={
             removingPick
-              ? t("removePickDescription", {
-                  provider: keptLabel(removingPick.kept),
-                })
-              : t("deleteRecordingDescription")
+              ? `Their ${keptLabel(removingPick.kept)} models go silent unless they clone.`
+              : "Every model that clones uses it."
           }
           agentConfirm={
             removingPick
-              ? t("removePickConfirm", {
-                  name: called,
-                  provider: keptLabel(removingPick.kept),
-                })
-              : t("deleteRecordingConfirm", { name: called })
+              ? `Removes ${called}'s ${keptLabel(removingPick.kept)} voice`
+              : `Deletes ${called}'s recording`
           }
           onConfirm={() => {
             if (removing) remove(removing);

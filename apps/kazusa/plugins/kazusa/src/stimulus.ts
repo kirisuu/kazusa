@@ -27,8 +27,6 @@ export const STIMULUS = z.object({
   foreseen: z.boolean().optional(),
   /** Said by a person playing the sender, not by the sender's own model. */
   byPlayer: z.boolean().optional(),
-  /** With `byPlayer`: said to this character alone, with nobody else there. */
-  oneToOne: z.boolean().optional(),
 });
 
 /** Producer-owned identity and original simulation occurrence time. */

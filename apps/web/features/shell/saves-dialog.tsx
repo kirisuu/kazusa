@@ -16,15 +16,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSWRConfig } from "swr";
-import { useLocale, useTranslations } from "use-intl";
 import { mismatchOf, releaseOf, useSaves } from "@/hooks/use-saves";
-import { useFormatters } from "@/lib/i18n/format";
 import {
   closeSavesDialog,
   openSavesDialog,
   useUiStore,
 } from "@/lib/state/ui-store";
-import { formatSimTime } from "@/lib/time/sim";
+import { formatSimDate, formatSimTime } from "@/lib/time/sim";
 import { Button, IconButton } from "@/ui/button";
 import { cx } from "@/ui/cx";
 import { Dialog, DialogPanel } from "@/ui/dialog";
@@ -34,19 +32,13 @@ import { Callout } from "@/ui/settings";
 import { toast } from "@/ui/toast";
 
 /** When a save was made: the viewer's own clock, not the world's. */
-const realTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const REAL_TIME = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
 
-function formatRealTime(timestamp: number, locale: string): string {
-  let formatter = realTimeFormatters.get(locale);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-    realTimeFormatters.set(locale, formatter);
-  }
-  return formatter.format(timestamp);
-}
+const worldTime = (time: number) =>
+  `${formatSimDate(time)}, ${formatSimTime(time)}`;
 
 /** Autosaves first, always; then the player's, newest first. */
 const pinned = (saves: readonly GameSave[]): GameSave[] =>
@@ -67,32 +59,28 @@ function warned(id: string): boolean {
   return false;
 }
 
-type StepKey =
-  "pausing" | "stopping" | "saving" | "resuming" | "loading" | "resumingPaused";
-
 /** What the owner waits through, in order, and which phases each covers. */
 function stepsOf(
   request: SaveRequest,
-): { key: StepKey; phases: SavePhase[] }[] {
+): { label: string; phases: SavePhase[] }[] {
   return request.op === "save"
     ? [
-        { key: "pausing", phases: ["waiting", "pausing"] },
-        { key: "stopping", phases: ["stopping"] },
-        { key: "saving", phases: ["saving"] },
-        { key: "resuming", phases: ["starting"] },
+        { label: "Pausing", phases: ["waiting", "pausing"] },
+        { label: "Waiting for everyone to finish", phases: ["stopping"] },
+        { label: "Saving", phases: ["saving"] },
+        { label: "Resuming", phases: ["starting"] },
       ]
     : [
         {
-          key: "stopping",
+          label: "Waiting for everyone to finish",
           phases: ["waiting", "pausing", "stopping"],
         },
-        { key: "loading", phases: ["loading"] },
-        { key: "resumingPaused", phases: ["starting"] },
+        { label: "Loading", phases: ["loading"] },
+        { label: "Resuming, paused", phases: ["starting"] },
       ];
 }
 
 function Steps({ request }: { request: SaveRequest }) {
-  const t = useTranslations("shell.saves.steps");
   const steps = stepsOf(request);
   const current = steps.findIndex((step) =>
     step.phases.includes(request.phase),
@@ -101,7 +89,7 @@ function Steps({ request }: { request: SaveRequest }) {
     <ol className="flex flex-col gap-2.5 text-sm" aria-live="polite">
       {steps.map((step, index) => (
         <li
-          key={step.key}
+          key={step.label}
           className={cx(
             "flex items-center gap-2.5 font-bold",
             index > current && "font-medium text-ui-soft",
@@ -117,7 +105,7 @@ function Steps({ request }: { request: SaveRequest }) {
               />
             ) : null}
           </span>
-          {t(step.key)}
+          {step.label}
         </li>
       ))}
     </ol>
@@ -147,8 +135,6 @@ function ConfirmButton({
   onDisarm: () => void;
   onConfirm: () => void;
 }) {
-  const t = useTranslations("shell.saves");
-  const tUi = useTranslations("ui");
   const ref = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (armed) ref.current?.focus();
@@ -179,11 +165,9 @@ function ConfirmButton({
       disabled={disabled}
       onBlur={onDisarm}
       onClick={press}
-      aria-label={
-        armed ? t("confirmAction", { action: label.toLowerCase() }) : undefined
-      }
+      aria-label={armed ? `Confirm ${label.toLowerCase()}` : undefined}
     >
-      {armed ? tUi("confirm") : label}
+      {armed ? "Confirm" : label}
     </Button>
   );
 }
@@ -211,9 +195,6 @@ function SaveRow({
   onLoad: () => void;
   onDelete: () => void;
 }) {
-  const t = useTranslations("shell.saves");
-  const locale = useLocale();
-  const fmt = useFormatters();
   const [confirming, setConfirming] = useState<"load" | "delete" | null>(null);
   useEffect(() => {
     if (!confirming) return;
@@ -221,26 +202,19 @@ function SaveRow({
     return () => clearTimeout(timer);
   }, [confirming]);
   const autosave = save.kind === "autosave";
-  const simTime =
-    save.simTime === null
-      ? null
-      : `${fmt.simDate(save.simTime)}, ${formatSimTime(save.simTime)}`;
-  const title = autosave
-    ? t("autosave")
-    : (save.name ?? simTime ?? t("defaultName"));
+  const simTime = save.simTime === null ? null : worldTime(save.simTime);
+  const title = autosave ? "Autosave" : (save.name ?? simTime ?? "Save");
   const mismatch = mismatchOf(save, current);
   const facts = [
-    save.version ? t("factWorld", { version: save.version }) : null,
-    save.branch ? t("factBranch", { branch: save.branch }) : null,
-    save.kazusaVersion
-      ? t("factKazusa", { version: releaseOf(save.kazusaVersion) })
-      : null,
+    save.version ? `World ${save.version}` : null,
+    save.branch ? `Branch ${save.branch}` : null,
+    save.kazusaVersion ? `Kazusa ${releaseOf(save.kazusaVersion)}` : null,
   ].filter(Boolean);
   const caution = [
     mismatch.kazusa
-      ? t("cautionKazusa", { version: releaseOf(save.kazusaVersion ?? "") })
+      ? `Made with Kazusa ${releaseOf(save.kazusaVersion ?? "")}, so it may not load correctly.`
       : null,
-    mismatch.world ? t("cautionWorld", { version: save.version ?? "" }) : null,
+    mismatch.world ? `Takes the world back to version ${save.version}.` : null,
   ].filter((line): line is string => Boolean(line));
   return (
     <li className="flex items-start gap-3 rounded-2xl bg-ui-ground px-3.5 py-3 inset-ring inset-ring-ui-line">
@@ -253,13 +227,9 @@ function SaveRow({
         </p>
         <div className="flex flex-col text-xs leading-relaxed text-ui-soft">
           {simTime && title !== simTime ? (
-            <span>{t("worldTime", { time: simTime })}</span>
+            <span>{`World time ${simTime}`}</span>
           ) : null}
-          <span>
-            {t("savedAt", {
-              time: formatRealTime(Date.parse(save.savedAt), locale),
-            })}
-          </span>
+          <span>{`Saved ${REAL_TIME.format(Date.parse(save.savedAt))}`}</span>
           {facts.length ? <span>{facts.join(" · ")}</span> : null}
           {caution.map((line) => (
             <span key={line} className="font-bold text-ui-accent-ink">
@@ -271,14 +241,14 @@ function SaveRow({
       <div className="flex shrink-0 items-center gap-1">
         {autosave ? null : deleting ? (
           <LoaderCircleIcon
-            aria-label={t("deleting")}
+            aria-label="Deleting"
             className="m-2 size-4 text-ui-soft motion-safe:animate-ui-spin"
           />
         ) : (
           <ConfirmButton
             armed={confirming === "delete"}
             icon={<Trash2Icon aria-hidden />}
-            label={t("delete")}
+            label="Delete"
             danger
             disabled={disabled}
             onArm={() => setConfirming("delete")}
@@ -289,7 +259,7 @@ function SaveRow({
         <ConfirmButton
           armed={confirming === "load"}
           icon={<RotateCcwIcon aria-hidden />}
-          label={t("load")}
+          label="Load"
           disabled={disabled || !canLoad || deleting}
           onArm={() => setConfirming("load")}
           onDisarm={() => setConfirming(null)}
@@ -302,13 +272,12 @@ function SaveRow({
 
 /** Beside the clock: opens Saves, and spins while one runs. */
 export function SavesButton() {
-  const t = useTranslations("shell.saves");
   const { enabled, request, refresh } = useSaves();
   if (!enabled) return null;
   const running = isRunning(request);
   return (
     <IconButton
-      label={running ? t("buttonBusy") : t("button")}
+      label={running ? "Saving or loading…" : "Save or load"}
       tone="ghost"
       pending={running}
       onClick={() => {
@@ -328,7 +297,6 @@ export function SavesButton() {
  * reloads into the loaded world.
  */
 export function SavesDialog() {
-  const t = useTranslations("shell.saves");
   const {
     enabled,
     saves,
@@ -367,25 +335,23 @@ export function SavesDialog() {
       watched.current !== request.id &&
       !warned(request.id)
     )
-      toast.warning(t("loadedWithProblem"), {
+      toast.warning("Loaded, with a problem", {
         description: request.warnings.join(" "),
         duration: 30_000,
       });
     if (watched.current !== request.id) return;
     watched.current = null;
     if (request.phase === "failed") {
-      setFailure(request.error ?? t("somethingWentWrong"));
+      setFailure(request.error ?? "Something went wrong.");
     } else if (request.op === "load") {
       window.location.reload();
     } else {
-      toast.success(
-        request.name ? t("savedNamed", { name: request.name }) : t("saved"),
-      );
+      toast.success(request.name ? `Saved “${request.name}”` : "Saved");
       setName("");
     }
     // Whatever was asked while the world was down failed: ask again.
     void mutate(() => true);
-  }, [request, running, mutate, t]);
+  }, [request, running, mutate]);
 
   if (!enabled) return null;
 
@@ -418,13 +384,13 @@ export function SavesDialog() {
     >
       <DialogPanel
         title={
-          running
-            ? request?.op === "load"
-              ? t("titleLoading")
-              : t("titleSaving")
-            : t("title")
+          running ? (request?.op === "load" ? "Loading" : "Saving") : "Saves"
         }
-        description={running ? t("descriptionRunning") : t("description")}
+        description={
+          running
+            ? "Everyone pauses while this runs. It takes a moment."
+            : "A save keeps the whole world as it is now: chats, characters and what they remember."
+        }
         className="sm:max-h-[min(36rem,85dvh)]"
       >
         {running && request ? (
@@ -432,27 +398,25 @@ export function SavesDialog() {
         ) : (
           <>
             {failure ? (
-              <Callout tone="danger" title={t("failedTitle")}>
+              <Callout tone="danger" title="That didn't work">
                 {failure}
               </Callout>
             ) : null}
             {!loading && !supervised ? (
               <Callout>
-                {t.rich("requiresApp", {
-                  code: (chunks) => (
-                    <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
-                      {chunks}
-                    </code>
-                  ),
-                })}
+                Saving and loading need Kazusa's app or{" "}
+                <code className="font-[ui-monospace,monospace] text-xs text-ui-ink">
+                  npm run dev
+                </code>
+                .
               </Callout>
             ) : null}
             <form className="flex gap-2" onSubmit={onSubmit}>
               <TextInput
                 value={name}
                 onValueChange={setName}
-                placeholder={t("namePlaceholder")}
-                aria-label={t("nameLabel")}
+                placeholder="Name (optional)"
+                aria-label="Save name"
                 maxLength={200}
                 disabled={busy || !supervised}
                 className="flex-1"
@@ -463,7 +427,7 @@ export function SavesDialog() {
                 pending={posting === "save"}
                 disabled={busy || !supervised}
               >
-                {t("saveNow")}
+                Save now
               </Button>
             </form>
             <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
@@ -471,11 +435,11 @@ export function SavesDialog() {
                 <Note>{error.message}</Note>
               ) : loading ? (
                 <LoaderCircleIcon
-                  aria-label={t("loadingSaves")}
+                  aria-label="Loading saves"
                   className="mx-auto size-5 text-ui-soft motion-safe:animate-ui-spin"
                 />
               ) : saves.length === 0 ? (
-                <Note>{t("empty")}</Note>
+                <Note>No saves yet.</Note>
               ) : (
                 <ul className="flex flex-col gap-2">
                   {pinned(saves).map((entry) => (

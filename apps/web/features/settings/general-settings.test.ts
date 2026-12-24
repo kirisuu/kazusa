@@ -12,7 +12,6 @@ const SAVED = {
   displayName: "Kivotos",
   description: "",
   systemAgent: "arona",
-  language: null,
   defaultUserCharacter: "sensei",
   defaultGroups: ["club"],
   defaultCharacters: ["hoshino"],

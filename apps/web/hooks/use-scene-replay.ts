@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslations } from "use-intl";
 import type { ChatMessage } from "@kazusa/client";
 import {
   applySceneEvent,
@@ -82,7 +81,6 @@ export interface SceneReplay {
 export function useSceneReplay(
   chat: Pick<ChatInfo, "id" | "placeId">,
 ): SceneReplay {
-  const t = useTranslations("hooks.sceneReplay");
   const { player } = useSources();
   const cast = useVoiceCast();
   const sceneId = replaySceneId(chat.id);
@@ -122,14 +120,14 @@ export function useSceneReplay(
         (failure: unknown) => {
           if (controller.signal.aborted) return;
           setSteps(undefined);
-          toast.error(t("replayError"), {
+          toast.error("Couldn't replay the conversation", {
             description:
               failure instanceof Error ? failure.message : String(failure),
           });
         },
       );
     },
-    [chat.id, player.id, t],
+    [chat.id, player.id],
   );
 
   // Another conversation, or the view gone: nothing is left reading.

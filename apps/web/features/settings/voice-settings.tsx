@@ -10,14 +10,13 @@ import {
 import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
-import { useLocale, useTranslations } from "use-intl";
-import { useVoiceModels, useVoiceSettings } from "@/hooks/use-model-roles";
 import { useModels } from "@/hooks/use-models";
+import { useVoiceModels, useVoiceSettings } from "@/hooks/use-model-roles";
 import { useProviderLabel, useProviders } from "@/hooks/use-providers";
-import { andList } from "@/lib/format";
 import { VOICE_CAST_KEY } from "@/lib/source/voice/http";
 import { Button } from "@/ui/button";
 import { AlertDialog, AlertPanel } from "@/ui/dialog";
+import { ProviderLogo } from "@/ui/provider-logo";
 import { SelectField } from "@/ui/select";
 import {
   Callout,
@@ -27,53 +26,26 @@ import {
   SettingsSection,
 } from "@/ui/settings";
 import { modelName, refName } from "./model-labels";
-import { RoleRow } from "./model-pickers";
-import { ProviderMark } from "./provider-mark";
+import { RoleField } from "./model-pickers";
 import { useOpenSettings } from "./search-params";
 import { Unavailable } from "./unavailable";
 
-const cachedDisplayNames = new Map<string, Intl.DisplayNames>();
-
-function languageName(code: string, locale: string): string {
-  let display = cachedDisplayNames.get(locale);
-  if (!display) {
-    display = new Intl.DisplayNames([locale], { type: "language" });
-    cachedDisplayNames.set(locale, display);
-  }
-  return display.of(code) ?? code;
-}
+const LANGUAGES = new Intl.DisplayNames(["en"], { type: "language" });
+const languageName = (code: string) => LANGUAGES.of(code) ?? code;
 
 /** Past this many, languages are counted rather than named. */
 const MAX_NAMED = 5;
 /** Offered when the model doesn't say what it speaks. */
 const COMMON_LANGUAGES = ["en", "ja", "zh", "ko", "fr", "de", "es"];
 
-export interface SpokenLanguagesFormatter {
-  readonly one: (language: string) => string;
-  readonly few: (languages: string) => string;
-  readonly many: (count: number) => string;
-}
-
 /** "Japanese only", "Japanese and English": what the model says it speaks. */
-export function spokenLanguages(
-  option: VoiceModelOption,
-  locale: string,
-  format: SpokenLanguagesFormatter,
-): string | undefined {
-  const names = (option.languages ?? []).map((code) =>
-    languageName(code, locale),
-  );
+export function spokenLanguages(option: VoiceModelOption): string | undefined {
+  const names = (option.languages ?? []).map(languageName);
   if (names.length === 0) return undefined;
-  if (names.length === 1) return format.one(names[0]);
-  if (names.length > MAX_NAMED) return format.many(names.length);
-  return format.few(andList(names, locale));
+  if (names.length === 1) return `Speaks ${names[0]} only.`;
+  if (names.length > MAX_NAMED) return `Speaks ${names.length} languages.`;
+  return `Speaks ${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
 }
-
-export type SwitchWarningFormatter = (
-  silent: number,
-  total: number,
-  name: string,
-) => string;
 
 /**
  * Who would fall silent on a switch to `ref`: only those with a voice from its
@@ -82,47 +54,28 @@ export type SwitchWarningFormatter = (
 export function switchWarning(
   data: VoiceModelsResponse,
   option: VoiceModelOption,
-  format: SwitchWarningFormatter,
 ): string | undefined {
   const voiced = data.voiced[option.ref] ?? 0;
   if (data.withVoice === 0 || voiced >= data.withVoice) return undefined;
   const silent = data.withVoice - voiced;
-  return format(silent, data.withVoice, option.name);
-}
-
-export interface CapabilitiesLabels {
-  readonly presets: string;
-  readonly clone: string;
-  readonly describe: string;
+  return `${silent} of ${data.withVoice} characters with a voice have none on ${option.name} and go silent. Their voices are kept for switching back.`;
 }
 
 /** What a voice model takes as a voice: "Voices · Clones · Designs". */
-export function capabilities(
-  option: RoleModelOption,
-  labels: CapabilitiesLabels,
-): string | undefined {
+export function capabilities(option: RoleModelOption): string | undefined {
   const voice = option as Partial<VoiceModelOption>;
   const taken = [
-    voice.presets ? labels.presets : undefined,
-    voice.clone ? labels.clone : undefined,
-    voice.describe ? labels.describe : undefined,
+    voice.presets ? "Voices" : undefined,
+    voice.clone ? "Clones" : undefined,
+    voice.describe ? "Designs" : undefined,
   ].filter(Boolean);
   return taken.length ? taken.join(" · ") : undefined;
 }
 
-export interface HeardOnFormatter {
-  readonly none: string;
-  readonly count: (covered: number, total: number) => string;
-}
-
 /** How many of those with a voice the model in force voices. */
-export function heardOn(
-  covered: number,
-  withVoice: number,
-  format: HeardOnFormatter,
-): string {
-  if (withVoice === 0) return format.none;
-  return format.count(covered, withVoice);
+export function heardOn(covered: number, withVoice: number): string {
+  if (withVoice === 0) return "No character has a voice yet.";
+  return `${covered} of ${withVoice} characters with a voice are heard.`;
 }
 
 /** How to start speech.cpp again with the picked model, at its address. */
@@ -155,24 +108,19 @@ function useVoiceModel() {
 }
 
 /**
- * The Models tab's voice rows: what speaks lines, and what translates them
+ * The Models tab's voice models: what speaks lines, and what translates them
  * first. How lines are spoken is the Voice tab's.
  */
-export function VoiceModelRows() {
-  const t = useTranslations("settingsPages.voice");
+export function VoiceModelSettings() {
   const { data, error, select, options, picked } = useVoiceModel();
   const settings = useVoiceSettings();
   const chat = useModels();
   const [pending, setPending] = useState<VoiceModelOption | undefined>();
 
-  const formatWarning: SwitchWarningFormatter = (silent, total, name) =>
-    t("switchWarning", { silent, total, name });
-
   const choose = (ref: string) => {
     if (!data || ref === picked) return;
     const option = options.find((one) => one.ref === ref);
-    if (option && switchWarning(data, option, formatWarning))
-      setPending(option);
+    if (option && switchWarning(data, option)) setPending(option);
     else void select(ref);
   };
 
@@ -186,54 +134,45 @@ export function VoiceModelRows() {
     }),
   );
 
-  const capabilityLabels: CapabilitiesLabels = {
-    presets: t("capabilities.presets"),
-    clone: t("capabilities.clone"),
-    describe: t("capabilities.describe"),
-  };
-
   return (
-    <>
-      <RoleRow
-        title={t("modelRows.voiceTitle")}
-        model={t("modelRows.voiceModelLabel")}
-        description={t("modelRows.voiceDescription")}
-        options={options}
-        current={picked}
-        loading={!data}
-        error={error}
-        onSelect={choose}
-        none={{
-          label: t("modelRows.voiceNoneLabel"),
-          hint: t("modelRows.voiceNoneHint"),
-        }}
-        trailing={(option) => capabilities(option, capabilityLabels)}
-        note={
-          data?.problem ? (
-            <p className="text-xs text-ui-danger">{data.problem}</p>
-          ) : null
-        }
-      />
-      <RoleRow
-        title={t("modelRows.translationTitle")}
-        model={t("modelRows.translationModelLabel")}
-        description={t("modelRows.translationDescription")}
-        options={translators}
-        current={settings.data?.translationModel}
-        loading={!settings.data || !chat.data}
-        error={settings.error}
-        onSelect={(ref) =>
-          void settings.save({
-            translationModel: ref === MODEL_OFF ? "" : ref,
-          })
-        }
-        none={{
-          label: t("modelRows.translationNoneLabel"),
-          ...(world && chat.data
-            ? { hint: refName(chat.data.models, world) }
-            : {}),
-        }}
-      />
+    <SettingsSection title="Voice" description="More settings under Voice.">
+      <div className="flex flex-col gap-5">
+        <RoleField
+          title="Voice model"
+          description="Voices are kept per provider: switching provider can leave characters silent."
+          options={options}
+          current={picked}
+          loading={!data}
+          error={error}
+          onSelect={choose}
+          none={{ label: "None", hint: "Scenes are silent" }}
+          trailing={capabilities}
+          note={
+            data?.problem ? (
+              <p className="text-xs text-ui-danger">{data.problem}</p>
+            ) : null
+          }
+        />
+        <RoleField
+          title="Translation model"
+          description="Used when Voice has a target language."
+          options={translators}
+          current={settings.data?.translationModel}
+          loading={!settings.data || !chat.data}
+          error={settings.error}
+          onSelect={(ref) =>
+            void settings.save({
+              translationModel: ref === MODEL_OFF ? "" : ref,
+            })
+          }
+          none={{
+            label: "World chat model",
+            ...(world && chat.data
+              ? { hint: refName(chat.data.models, world) }
+              : {}),
+          }}
+        />
+      </div>
 
       <AlertDialog
         open={pending !== undefined}
@@ -242,20 +181,14 @@ export function VoiceModelRows() {
         }}
       >
         <AlertPanel
-          title={
-            pending
-              ? t("modelRows.switchTitle", { name: pending.name })
-              : t("modelRows.switchTitleFallback")
-          }
+          title={pending ? `Use ${pending.name} for voices?` : "Switch?"}
           description={
-            pending && data
-              ? (switchWarning(data, pending, formatWarning) ?? "")
-              : ""
+            pending && data ? (switchWarning(data, pending) ?? "") : ""
           }
           agentConfirm={
             pending
-              ? t("modelRows.switchConfirm", { name: pending.name })
-              : t("modelRows.switchConfirmFallback")
+              ? `Switches the voice model to ${pending.name}`
+              : "Switches the voice model"
           }
           onConfirm={() => {
             if (pending) void select(pending.ref);
@@ -263,17 +196,22 @@ export function VoiceModelRows() {
           }}
         />
       </AlertDialog>
-    </>
+    </SettingsSection>
   );
 }
 
 /** Each widens the one before: who hears lines as they're said. */
-const WHEN_VALUES: readonly VoiceWhen[] = [
-  "asked",
-  "players",
-  "anyone",
-  "always",
+const WHEN_OPTIONS: readonly { value: VoiceWhen; label: string }[] = [
+  { value: "asked", label: "When a player presses play" },
+  { value: "players", label: "As players watch" },
+  { value: "anyone", label: "As anyone watches, visitors too" },
+  { value: "always", label: "For every line, watched or not" },
 ];
+
+/** What a level costs that its name doesn't say. */
+const WHEN_NOTE: Partial<Record<VoiceWhen, string>> = {
+  always: "Costs the most: lines are voiced even when nobody watches.",
+};
 
 /** The Select's value for lines spoken as written. */
 const NOT_TRANSLATED = "none";
@@ -281,19 +219,11 @@ const NOT_TRANSLATED = "none";
 /** Languages a model says it speaks, those with a name, by name. */
 export function translateOptions(
   codes: readonly string[],
-  locale: string,
 ): { value: string; label: string }[] {
   return [...new Set(codes.length ? codes : COMMON_LANGUAGES)]
-    .map((code) => {
-      const raw = languageName(code, locale);
-      const label =
-        raw && raw !== code
-          ? raw.charAt(0).toLocaleUpperCase(locale) + raw.slice(1)
-          : raw;
-      return { value: code, label };
-    })
+    .map((code) => ({ value: code, label: languageName(code) }))
     .filter((option) => option.label !== option.value)
-    .toSorted((a, b) => a.label.localeCompare(b.label, locale));
+    .toSorted((a, b) => a.label.localeCompare(b.label));
 }
 
 /**
@@ -301,8 +231,6 @@ export function translateOptions(
  * Models, and the language lines are translated into.
  */
 export function VoiceSettings() {
-  const t = useTranslations("settingsPages.voice");
-  const locale = useLocale();
   const { enabled, data, error, model, picked } = useVoiceModel();
   const settings = useVoiceSettings();
   const chat = useModels();
@@ -316,8 +244,11 @@ export function VoiceSettings() {
 
   if (!enabled)
     return (
-      <SettingsPage title={t("title")}>
-        <Unavailable requires={["models"]} title={t("unavailableTitle")} />
+      <SettingsPage title="Voice">
+        <Unavailable
+          requires={["models"]}
+          title="Voice settings need a live Gateway"
+        />
       </SettingsPage>
     );
 
@@ -331,15 +262,13 @@ export function VoiceSettings() {
     translator && chat.data ? refName(chat.data.models, translator) : undefined;
   const covered = model ? (data?.voiced[model.ref] ?? 0) : 0;
 
-  const whenOptions = WHEN_VALUES.map((value) => ({
-    value,
-    label: t(`generationSection.when.${value}`),
-  }));
-
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="Voice"
+      description="Each character's voice is set on their Voice tab."
+    >
       <SettingsSection
-        title={t("modelsSection.title")}
+        title="Models"
         action={
           <Button
             tone="soft"
@@ -347,7 +276,7 @@ export function VoiceSettings() {
             icon={<ArrowRightIcon aria-hidden />}
             onClick={() => openSettings("models")}
           >
-            {t("modelsSection.change")}
+            Change
           </Button>
         }
       >
@@ -358,41 +287,39 @@ export function VoiceSettings() {
           <SettingsRow
             icon={
               provider ? (
-                <ProviderMark provider={provider} className="text-ui-soft" />
+                <ProviderLogo provider={provider} className="text-ui-soft" />
               ) : undefined
             }
-            title={t("modelsSection.voiceRowTitle")}
+            title="Voice"
             detail={
               pickedName
                 ? `${model?.name ?? pickedName} · ${providerLabel(provider ?? "")}`
                 : data
-                  ? t("modelsSection.none")
-                  : t("modelsSection.loading")
+                  ? "None"
+                  : "Loading…"
             }
           />
           <SettingsRow
             icon={
               translator ? (
-                <ProviderMark
+                <ProviderLogo
                   provider={translator.slice(0, translator.indexOf("/"))}
                   className="text-ui-soft"
                 />
               ) : undefined
             }
-            title={t("modelsSection.translationRowTitle")}
+            title="Translation"
             detail={
               settings.data?.translationModel
                 ? (translatorName ?? settings.data.translationModel)
                 : translatorName
-                  ? t("modelsSection.worldChatModelWithName", {
-                      name: translatorName,
-                    })
-                  : t("modelsSection.worldChatModel")
+                  ? `World chat model · ${translatorName}`
+                  : "World chat model"
             }
           />
         </SettingsGroup>
         {data?.problem ? (
-          <Callout tone="danger" title={t("modelsSection.nobodyHeardTitle")}>
+          <Callout tone="danger" title="Nobody is heard right now">
             <p>{data.problem}</p>
             {provider === "speechcpp" && pickedName ? (
               <code className="mt-2 block rounded-lg bg-ui-ground px-3 py-2 font-mono text-xs text-ui-ink inset-ring inset-ring-ui-line">
@@ -402,21 +329,17 @@ export function VoiceSettings() {
           </Callout>
         ) : model && data ? (
           <p className="text-xs text-ui-soft">
-            {heardOn(covered, data.withVoice, {
-              none: t("heardOn.none"),
-              count: (heard, total) =>
-                t("heardOn.count", { covered: heard, total }),
-            })}
+            {heardOn(covered, data.withVoice)}
           </p>
         ) : null}
       </SettingsSection>
 
       <SettingsSection
-        title={t("generationSection.title")}
-        description={t("generationSection.description")}
+        title="Generation"
+        description="Each line is voiced once and kept; replays are free."
       >
         <SelectField
-          label={t("generationSection.makeVoicesLabel")}
+          label="Make voices"
           className="max-w-md"
           value={shownWhen}
           disabled={!settings.data}
@@ -424,21 +347,17 @@ export function VoiceSettings() {
             setWhen(next);
             void settings.save({ when: next }).then(() => setWhen(undefined));
           }}
-          options={whenOptions}
-          description={
-            shownWhen === "always"
-              ? t("generationSection.whenAlwaysNote")
-              : undefined
-          }
+          options={WHEN_OPTIONS}
+          description={WHEN_NOTE[shownWhen]}
         />
       </SettingsSection>
 
       <SettingsSection
-        title={t("translationSection.title")}
-        description={t("translationSection.description")}
+        title="Translation"
+        description="Uses an additional LLM call to translate written text into the target language before generating voice."
       >
         <SelectField
-          label={t("translationSection.targetLanguageLabel")}
+          label="Target language"
           className="max-w-md"
           value={shownLanguage}
           disabled={!settings.data}
@@ -449,11 +368,8 @@ export function VoiceSettings() {
               .then(() => setLanguage(undefined));
           }}
           options={[
-            {
-              value: NOT_TRANSLATED,
-              label: t("translationSection.notTranslated"),
-            },
-            ...translateOptions(model?.languages ?? [], locale),
+            { value: NOT_TRANSLATED, label: "Not translated" },
+            ...translateOptions(model?.languages ?? []),
           ]}
         />
       </SettingsSection>

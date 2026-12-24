@@ -1,9 +1,6 @@
-"use client";
-
 import { CheckCheckIcon, CheckIcon, LoaderCircleIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "./cx";
-import { useUiLabels } from "./labels";
 import {
   Popover,
   PopoverContent,
@@ -254,7 +251,6 @@ export function Photo({
   enter?: boolean;
   actions?: ReactNode;
 }) {
-  const labels = useUiLabels();
   const picture = (
     <img
       src={src}
@@ -306,7 +302,7 @@ export function Photo({
               aria-hidden
               className="size-3.5 motion-safe:animate-ui-spin"
             />
-            {labels.looking}
+            Looking…
           </figcaption>
         ) : null}
       </figure>

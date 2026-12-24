@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { useCastChange } from "@/hooks/use-characters";
 import { useSaveWikiPage } from "@/hooks/use-wiki";
 import { createCharacter } from "@/lib/source/characters/http";
-import { idProblemCode, pageId } from "@/lib/wiki/page-id";
+import { idProblem, pageId } from "@/lib/wiki/page-id";
 import { Button } from "@/ui/button";
 import { Dialog, DialogClose, DialogFoot, DialogPanel } from "@/ui/dialog";
 import { TextField } from "@/ui/field";
@@ -71,7 +70,6 @@ function NewCharacterForm({
   onCharacter: (id: string) => void;
   onPage: (page: { id: string; name: string }) => void;
 }) {
-  const t = useTranslations("characters.newDialog");
   const change = useCastChange();
   const savePage = useSaveWikiPage();
   const [name, setName] = useState("");
@@ -86,15 +84,10 @@ function NewCharacterForm({
       })
     : "";
   const id = typedId ?? auto;
-  const problemCode =
+  const problem =
     (typedId === undefined || (!idEdited && !id)) && !named
       ? undefined
-      : idProblemCode(id, existing, { character: simulated });
-  const problem = !problemCode
-    ? undefined
-    : problemCode.code === "tooLong"
-      ? t("idProblem.tooLong", { max: problemCode.max })
-      : t(`idProblem.${problemCode.code}`);
+      : idProblem(id, existing, { character: simulated });
 
   async function submit() {
     if (busy || !named || problem) return;
@@ -102,8 +95,8 @@ function NewCharacterForm({
     try {
       if (simulated) {
         await change(() => createCharacter({ id, name: named }));
-        toast.success(t("createdTitle", { name: named }), {
-          description: t("createdDescription"),
+        toast.success(`${named} joined the cast, inactive`, {
+          description: "Make them active when they're ready to start thinking.",
         });
         onDone();
         onCharacter(id);
@@ -120,7 +113,7 @@ function NewCharacterForm({
       onPage({ id, name: named });
     } catch (failure) {
       toast.error(
-        simulated ? t("createCharacterError") : t("createPageError"),
+        simulated ? "Couldn't add the character" : "Couldn't make the page",
         {
           description:
             failure instanceof Error ? failure.message : String(failure),
@@ -132,7 +125,7 @@ function NewCharacterForm({
   }
 
   return (
-    <DialogPanel title={t("title")}>
+    <DialogPanel title="New character">
       <form
         noValidate
         className="flex flex-col gap-4"
@@ -142,14 +135,14 @@ function NewCharacterForm({
         }}
       >
         <TextField
-          label={t("nameLabel")}
+          label="Name"
           value={name}
           autoFocus
           autoComplete="off"
           onChange={(event) => setName(event.target.value)}
         />
         <TextField
-          label={t("idLabel")}
+          label="Id"
           mono
           value={id}
           disabled={typedId === undefined}
@@ -161,7 +154,7 @@ function NewCharacterForm({
             setTypedId(event.target.value.toLowerCase());
           }}
           error={problem}
-          description={t("idDescription")}
+          description="Links and files use it, so it can't change later."
           action={
             <Button
               type="button"
@@ -173,19 +166,23 @@ function NewCharacterForm({
                 setTypedId(typedId === undefined ? auto : undefined);
               }}
             >
-              {typedId === undefined ? t("customizeId") : t("useNameId")}
+              {typedId === undefined ? "Customize" : "Use the name's"}
             </Button>
           }
         />
         <SwitchRow
-          label={t("simulatedLabel")}
-          hint={simulated ? t("simulatedHint") : t("wikiOnlyHint")}
+          label="Simulated"
+          hint={
+            simulated
+              ? "They think, talk and live on their own. They start inactive, costing nothing until made active."
+              : "Only a page in the World Wiki: others can know of them, but they never act."
+          }
           checked={simulated}
           onCheckedChange={setSimulated}
         />
         <DialogFoot>
           <DialogClose render={<Button tone="ghost" disabled={busy} />}>
-            {t("cancel")}
+            Cancel
           </DialogClose>
           <Button
             type="submit"
@@ -193,7 +190,7 @@ function NewCharacterForm({
             disabled={!named || Boolean(problem)}
             pending={busy}
           >
-            {t("confirm")}
+            Confirm
           </Button>
         </DialogFoot>
       </form>

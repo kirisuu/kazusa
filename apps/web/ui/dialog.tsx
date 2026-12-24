@@ -17,7 +17,6 @@ import {
 import { XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cx } from "./cx";
-import { useUiLabels } from "./labels";
 import { BACKDROP } from "./overlay";
 
 export { Dialog, DialogClose, DialogTrigger } from "@ui-sdk/react/dialog";
@@ -63,7 +62,6 @@ export function DialogPanel({
   className?: string;
   children?: ReactNode;
 }) {
-  const labels = useUiLabels();
   return (
     <>
       <DialogBackdrop className={cx(BACKDROP, FADE)} />
@@ -88,7 +86,7 @@ export function DialogPanel({
           </div>
           {closable ? (
             <DialogClose
-              aria-label={labels.close}
+              aria-label="Close"
               className="-me-2 -mt-1.5 grid size-9 shrink-0 place-items-center rounded-full text-ui-soft hover:bg-ui-tint hover:text-ui-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ui-primary [&_svg]:size-4"
             >
               <XIcon aria-hidden />
@@ -140,7 +138,6 @@ export function AlertPanel({
   children?: ReactNode;
   onConfirm: () => void;
 }) {
-  const labels = useUiLabels();
   return (
     <>
       <AlertDialogBackdrop className={cx(BACKDROP, FADE)} />
@@ -160,7 +157,7 @@ export function AlertPanel({
               "bg-ui-tint text-ui-ink hover:bg-[color-mix(in_oklch,var(--ui-tint),var(--ui-ink)_8%)]",
             )}
           >
-            {labels.cancel}
+            Cancel
           </AlertDialogClose>
           <AlertDialogClose
             value="confirm"
@@ -173,7 +170,7 @@ export function AlertPanel({
                 : "bg-ui-primary text-ui-on-primary hover:bg-[color-mix(in_oklch,var(--ui-primary),black_10%)]",
             )}
           >
-            {labels.confirm}
+            Confirm
           </AlertDialogClose>
         </DialogFoot>
       </AlertDialogContent>

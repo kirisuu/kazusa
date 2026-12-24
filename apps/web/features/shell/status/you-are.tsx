@@ -1,7 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import { TextButton } from "@/ui/button";
 import { useAccess } from "@/hooks/use-access";
 import { usePlace, usePlayer } from "@/hooks/use-location";
@@ -16,7 +14,6 @@ import { STATUS_LINK } from "./look";
  * phone.
  */
 export function useYouAre() {
-  const t = useTranslations("shell.status.youAre");
   const { player: who, watching } = useSources();
   const player = usePlayer();
   const place = usePlace(player.placeId);
@@ -25,7 +22,7 @@ export function useYouAre() {
   return {
     shown: watching || Boolean(who.id),
     watching,
-    name: watching ? t("observer") : who.name,
+    name: watching ? "an observer" : who.name,
     id: who.id,
     place: watching ? undefined : place,
     visitor,
@@ -36,10 +33,10 @@ export function useYouAre() {
         ? () => openPlayDialog()
         : undefined,
     switchLabel: visitor
-      ? t("switchVisitor")
+      ? "What you can do here"
       : watching
-        ? t("switchWatching")
-        : t("switchPlaying"),
+        ? "Play as someone"
+        : "Play as someone else",
   };
 }
 
@@ -48,39 +45,34 @@ export function useYouAre() {
  * place opens that place.
  */
 export function YouAreItem() {
-  const t = useTranslations("shell.status.youAre");
   const you = useYouAre();
   const [, select] = useSelection();
   if (!you.shown) return null;
-  const who = (chunks: ReactNode) =>
-    you.switchWho ? (
-      <Tooltip label={you.switchLabel}>
-        <TextButton className={STATUS_LINK} onClick={you.switchWho}>
-          {chunks}
-        </TextButton>
-      </Tooltip>
-    ) : (
-      <span className="font-bold text-ui-ink">{chunks}</span>
-    );
   return (
     <span className="inline-flex min-w-0 items-center gap-1 whitespace-nowrap">
-      {you.place
-        ? t.rich("withPlace", {
-            name: you.name,
-            place: you.place.name,
-            who,
-            placeLink: (chunks) => (
-              <TextButton
-                className={`${STATUS_LINK} min-w-0`}
-                onClick={() =>
-                  void select({ kind: "place", id: you.place?.id ?? "" })
-                }
-              >
-                <span className="truncate">{chunks}</span>
-              </TextButton>
-            ),
-          })
-        : t.rich("withoutPlace", { name: you.name, who })}
+      You are
+      {you.switchWho ? (
+        <Tooltip label={you.switchLabel}>
+          <TextButton className={STATUS_LINK} onClick={you.switchWho}>
+            {you.name}
+          </TextButton>
+        </Tooltip>
+      ) : (
+        <span className="font-bold text-ui-ink">{you.name}</span>
+      )}
+      {you.place ? (
+        <>
+          at
+          <TextButton
+            className={`${STATUS_LINK} min-w-0`}
+            onClick={() =>
+              void select({ kind: "place", id: you.place?.id ?? "" })
+            }
+          >
+            <span className="truncate">{you.place.name}</span>
+          </TextButton>
+        </>
+      ) : null}
     </span>
   );
 }

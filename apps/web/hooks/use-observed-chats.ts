@@ -4,7 +4,6 @@ import { useCharacters } from "./use-characters";
 import { useCallback, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import useSWRInfinite from "swr/infinite";
-import { useTranslations } from "use-intl";
 import type {
   MessagesResponse,
   ObservedChat,
@@ -40,7 +39,6 @@ const KEPT_BY_STREAM = {
 
 /** Chats titled for display, as the player reads them. */
 function useTitled(chats: readonly ObservedChat[]): ObservedChat[] {
-  const t = useTranslations("chats.display");
   const { player, operator } = useSources();
   const { byId: charactersById } = useCharacters();
   return useMemo(() => {
@@ -49,16 +47,11 @@ function useTitled(chats: readonly ObservedChat[]): ObservedChat[] {
       charactersById.get(id)?.name ??
       (id === operator.id ? operator.name : undefined) ??
       id;
-    const titleLabels = {
-      justYou: t("justYou"),
-      talkingAt: (place: string) => t("talkingAt", { place }),
-      onTheWayTo: (place: string) => t("onTheWayTo", { place }),
-    };
     return chats.map((chat) => ({
       ...chat,
-      name: chatTitle(chat, player.id, nameOf, titleLabels),
+      name: chatTitle(chat, player.id, nameOf),
     }));
-  }, [chats, charactersById, player.id, operator.id, operator.name, t]);
+  }, [chats, charactersById, player.id, operator.id, operator.name]);
 }
 
 /**

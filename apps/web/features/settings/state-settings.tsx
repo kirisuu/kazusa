@@ -8,16 +8,10 @@ import type {
   StatSubject,
 } from "@kazusa/client";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "@/ui/toast";
 import { useStats } from "@/hooks/use-stats";
-import { useFormatters } from "@/lib/i18n/format";
-import {
-  catalogAdvice,
-  statAdvice,
-  type StatAdvice,
-  type StatAdviceMessages,
-} from "@/lib/stats/advice";
+import { catalogAdvice, statAdvice, type StatAdvice } from "@/lib/stats/advice";
 import {
   EMPTY_DRAFT,
   STAT_EXAMPLES,
@@ -27,7 +21,6 @@ import {
   statsCharactersSee,
   toDraft,
   withLinesKept,
-  type DraftErrorMessages,
   type StatDraft,
 } from "@/lib/stats/draft";
 import { Button } from "@/ui/button";
@@ -49,7 +42,6 @@ import {
   SettingsRowButton,
   SettingsSection,
 } from "@/ui/settings";
-import { toast } from "@/ui/toast";
 import { BandScale } from "./band-scale";
 import { Unavailable } from "./unavailable";
 
@@ -58,64 +50,72 @@ function statLabel(name: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-const ON_VALUES: readonly StatSubject[] = ["character", "pair", "world"];
-const CHANGED_BY_VALUES: readonly StatChangedBy[] = [
-  "manual",
-  "character",
-  "reviewed",
+const ON: readonly { value: StatSubject; label: string; hint: string }[] = [
+  {
+    value: "character",
+    label: "Each character",
+    hint: "Every character has their own value.",
+  },
+  {
+    value: "pair",
+    label: "One character toward another",
+    hint: "Each character has a private value toward each other person.",
+  },
+  {
+    value: "world",
+    label: "The world",
+    hint: "One value everyone shares.",
+  },
 ];
-const SHOWN_VALUES: readonly StatShown[] = ["self", "everyone", "nobody"];
-const KIND_VALUES: readonly StatDefinition["kind"][] = ["choice", "number"];
 
-type ExampleName = "mood" | "warmth" | "money" | "hp" | "chapter";
+const CHANGED_BY: readonly {
+  value: StatChangedBy;
+  label: string;
+  summary: string;
+  hint: string;
+}[] = [
+  {
+    value: "manual",
+    label: "Only you",
+    summary: "set by hand",
+    hint: "It changes when you or the system agent set it.",
+  },
+  {
+    value: "character",
+    label: "The character",
+    summary: "chosen by the character",
+    hint: "They change it themselves as they act, going by what you wrote above.",
+  },
+  {
+    value: "reviewed",
+    label: "Their night's sleep",
+    summary: "reviewed each night",
+    hint: "Each night they look back on the day and move it a step if something that mattered happened. For values that build slowly.",
+  },
+];
 
-const EXAMPLE_NAMES = new Set<string>([
-  "mood",
-  "warmth",
-  "money",
-  "hp",
-  "chapter",
-]);
+const SHOWN: readonly { value: StatShown; label: string; hint: string }[] = [
+  {
+    value: "self",
+    label: "The character",
+    hint: "They read it each turn.",
+  },
+  {
+    value: "everyone",
+    label: "The character and people with them",
+    hint: "People in the same place can see it too, like clothes.",
+  },
+  {
+    value: "nobody",
+    label: "Nobody",
+    hint: "Kept for you to see; characters never read it.",
+  },
+];
 
-function useStatAdviceMessages(): StatAdviceMessages {
-  const t = useTranslations("settingsPages.states.advice");
-  return useMemo(
-    () => ({
-      choiceReviewedText: t("choiceReviewedText"),
-      choiceReviewedBrief: t("choiceReviewedBrief"),
-      missingBandsText: t("missingBandsText"),
-      missingBandsBrief: t("missingBandsBrief"),
-      narrowBandsText: (stride, advised) =>
-        t("narrowBandsText", { stride, advised }),
-      narrowBandsBrief: (stride, advised) =>
-        t("narrowBandsBrief", { stride, advised }),
-      steadyBandsText: (stride) => t("steadyBandsText", { stride }),
-      meterNoteText: t("meterNoteText"),
-    }),
-    [t],
-  );
-}
-
-function useDraftErrorMessages(): DraftErrorMessages {
-  const t = useTranslations("settingsPages.states.errors");
-  return useMemo(
-    () => ({
-      fields: {
-        name: t("name"),
-        description: t("description"),
-        values: t("values"),
-        initial: t("initial"),
-        min: t("min"),
-        max: t("max"),
-        bands: t("bands"),
-        step: t("step"),
-      },
-      nameTaken: t("nameTaken"),
-      nameOutfit: t("nameOutfit"),
-    }),
-    [t],
-  );
-}
+const labelOf = <T extends string>(
+  options: readonly { value: T; label: string }[],
+  value: T,
+): string => options.find((option) => option.value === value)?.label ?? value;
 
 function Advice({ advice }: { advice: readonly StatAdvice[] }) {
   return advice.map(({ tone, text }) => (
@@ -131,6 +131,17 @@ function Advice({ advice }: { advice: readonly StatAdvice[] }) {
       {text}
     </p>
   ));
+}
+
+function summary(stat: StatDefinition): string {
+  const values =
+    stat.kind === "choice"
+      ? stat.values.map(({ name }) => name).join(", ")
+      : stat.bands?.length
+        ? stat.bands.map(({ name }) => name).join(", ")
+        : `${stat.min} to ${stat.max}`;
+  const changed = CHANGED_BY.find(({ value }) => value === stat.changedBy);
+  return `${labelOf(ON, stat.on)} · ${values} · ${changed?.summary ?? ""}`;
 }
 
 function Choice<T extends string>({
@@ -177,49 +188,27 @@ function StateDialog({
   onSave: (stat: StatDefinition) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
 }) {
-  const t = useTranslations("settingsPages.states");
-  const ui = useTranslations("ui");
-  const adviceMessages = useStatAdviceMessages();
-  const errorMessages = useDraftErrorMessages();
   const [draft, setDraft] = useState(initial);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const result = fromDraft(draft, taken, errorMessages);
+  const result = fromDraft(draft, taken);
   const errors = tried ? (result.errors ?? {}) : {};
-  const advice = result.stat ? statAdvice(result.stat, adviceMessages) : [];
+  const advice = result.stat ? statAdvice(result.stat) : [];
   const adviceOn = (field: StatAdvice["field"]) =>
     advice.filter((entry) => entry.field === field);
   const put = <K extends keyof StatDraft>(key: K, value: StatDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
-  const onOptions = ON_VALUES.map((value) => ({
-    value,
-    label: t(`on.${value}.label`),
-    hint: t(`on.${value}.hint`),
-  }));
-  const kindOptions = KIND_VALUES.map((value) => ({
-    value,
-    label: t(`kind.${value}.label`),
-    hint: t(`kind.${value}.hint`),
-  }));
-  const changedBy = CHANGED_BY_VALUES.filter(
-    (value) =>
+  const changedBy = CHANGED_BY.filter(
+    ({ value }) =>
       draft.on === "character" ||
       (draft.on === "pair" ? value !== "character" : value === "manual"),
-  ).map((value) => ({
-    value,
-    label: t(`changedBy.${value}.label`),
-    hint: t(`changedBy.${value}.hint`),
-  }));
-  const shown = SHOWN_VALUES.filter(
-    (value) => draft.on !== "pair" || value !== "everyone",
-  ).map((value) => ({
-    value,
-    label: t(`shown.${value}.label`),
-    hint: t(`shown.${value}.hint`),
-  }));
+  );
+  const shown = SHOWN.filter(
+    ({ value }) => draft.on !== "pair" || value !== "everyone",
+  );
   const setOn = (on: StatSubject) =>
     setDraft((current) => ({
       ...current,
@@ -244,8 +233,8 @@ function StateDialog({
       >
         <DialogPanel
           size="lg"
-          title={replaces ? t("dialog.editTitle") : t("dialog.newTitle")}
-          description={t("dialog.description")}
+          title={replaces ? "Edit state" : "New state"}
+          description="Characters read the name and rules you write here, so phrase them plainly."
           footer={
             <>
               {replaces ? (
@@ -256,13 +245,13 @@ function StateDialog({
                   className="sm:me-auto"
                   onClick={() => setConfirmDelete(true)}
                 >
-                  {t("dialog.delete")}
+                  Delete
                 </Button>
               ) : null}
               <DialogClose
                 render={<Button type="button" tone="soft" disabled={saving} />}
               >
-                {ui("cancel")}
+                Cancel
               </DialogClose>
               <Button
                 type="submit"
@@ -270,7 +259,7 @@ function StateDialog({
                 tone="primary"
                 pending={saving}
               >
-                {ui("confirm")}
+                Confirm
               </Button>
             </>
           }
@@ -293,7 +282,7 @@ function StateDialog({
             {replaces ? null : (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="me-1 text-xs font-semibold text-ui-soft">
-                  {t("dialog.startFrom")}
+                  Start from
                 </span>
                 {STAT_EXAMPLES.map(({ label, stat }) => (
                   <Button
@@ -306,50 +295,59 @@ function StateDialog({
                       setTried(false);
                     }}
                   >
-                    {EXAMPLE_NAMES.has(stat.name)
-                      ? t(`examples.${stat.name as ExampleName}`)
-                      : label}
+                    {label}
                   </Button>
                 ))}
               </div>
             )}
 
             <TextField
-              label={t("dialog.nameLabel")}
+              label="Name"
               value={draft.name}
               onValueChange={(value) => put("name", value)}
               error={errors.name}
               mono
               disabled={saving}
-              placeholder={t("dialog.namePlaceholder")}
+              placeholder="mood"
               description={
                 replaces && draft.name.trim() !== replaces
-                  ? t("dialog.nameDescriptionRename")
-                  : t("dialog.nameDescriptionDefault")
+                  ? "A new name starts from the initial value; values set under the old name stay with it."
+                  : "Lowercase with _ between words."
               }
             />
 
             <TextareaField
-              label={t("dialog.ruleLabel")}
+              label="What it is, and when it changes"
               value={draft.description}
               onValueChange={(value) => put("description", value)}
               error={errors.description}
               rows={3}
               disabled={saving}
-              placeholder={t("dialog.rulePlaceholder")}
-              description={t("dialog.ruleDescription")}
+              placeholder="Your mood right now. It changes only when something clearly shifts it."
+              description="The rule characters follow if they or their sleep update it."
             />
 
             <Choice
-              label={t("dialog.whoHasItLabel")}
-              options={onOptions}
+              label="Who has it"
+              options={ON}
               value={draft.on}
               onChange={setOn}
             />
 
             <Choice
-              label={t("dialog.kindLabel")}
-              options={kindOptions}
+              label="Kind of value"
+              options={[
+                {
+                  value: "choice",
+                  label: "One of a list",
+                  hint: "A named value, like an outfit or chapter.",
+                },
+                {
+                  value: "number",
+                  label: "A number",
+                  hint: "A value in a range, like health, money, or trust.",
+                },
+              ]}
               value={draft.kind}
               advice={adviceOn("kind")}
               onChange={(kind) =>
@@ -361,7 +359,7 @@ function StateDialog({
               <>
                 <div className="grid grid-cols-3 gap-3">
                   <TextField
-                    label={t("dialog.lowestLabel")}
+                    label="Lowest"
                     value={draft.min}
                     onValueChange={(value) => put("min", value)}
                     error={errors.min}
@@ -369,7 +367,7 @@ function StateDialog({
                     disabled={saving}
                   />
                   <TextField
-                    label={t("dialog.highestLabel")}
+                    label="Highest"
                     value={draft.max}
                     onValueChange={(value) => put("max", value)}
                     error={errors.max}
@@ -377,7 +375,7 @@ function StateDialog({
                     disabled={saving}
                   />
                   <TextField
-                    label={t("dialog.startsAtLabel")}
+                    label="Starts at"
                     value={draft.initial}
                     onValueChange={(value) => put("initial", value)}
                     error={errors.initial}
@@ -387,15 +385,17 @@ function StateDialog({
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <TextareaField
-                    label={t("dialog.bandsLabel")}
+                    label="Words for ranges (optional)"
                     value={draft.bands}
                     onValueChange={(value) => put("bands", value)}
                     error={errors.bands}
                     rows={3}
                     mono
                     disabled={saving}
-                    placeholder={t("dialog.bandsPlaceholder")}
-                    description={t("dialog.bandsDescription")}
+                    placeholder={
+                      "cold: 0: You would rather avoid them\nfriendly: 4\nclose: 7"
+                    }
+                    description="One per line as name: from, then optional meaning."
                   />
                   {result.stat?.kind === "number" ? (
                     <BandScale stat={result.stat} />
@@ -406,45 +406,47 @@ function StateDialog({
                 </div>
                 {draft.bands.trim() || draft.step.trim() ? (
                   <TextField
-                    label={t("dialog.stepLabel")}
+                    label="One step (optional)"
                     value={draft.step}
                     onValueChange={(value) => put("step", value)}
                     error={errors.step}
                     mono
                     disabled={saving}
                     placeholder="1"
-                    description={t("dialog.stepDescription")}
+                    description="How far one move up or down takes it."
                   />
                 ) : null}
               </>
             ) : (
               <>
                 <TextareaField
-                  label={t("dialog.valuesLabel")}
+                  label="Values"
                   value={draft.values}
                   onValueChange={(value) => put("values", value)}
                   error={errors.values}
                   rows={4}
                   mono
                   disabled={saving}
-                  placeholder={t("dialog.valuesPlaceholder")}
-                  description={t("dialog.valuesDescription")}
+                  placeholder={
+                    "calm: Settled, nothing weighing on them\ncheerful: Light and pleased"
+                  }
+                  description="One per line as name: meaning (meaning is optional)."
                 />
                 <TextField
-                  label={t("dialog.startsAtLabel")}
+                  label="Starts at"
                   value={draft.initial}
                   onValueChange={(value) => put("initial", value)}
                   error={errors.initial}
                   mono
                   disabled={saving}
-                  placeholder={t("dialog.startsAtPlaceholder")}
-                  description={t("dialog.startsAtDescription")}
+                  placeholder="calm"
+                  description="The value everyone starts with."
                 />
               </>
             )}
 
             <Choice
-              label={t("dialog.whatChangesItLabel")}
+              label="What changes it"
               options={changedBy}
               value={draft.changedBy}
               onChange={(value) => put("changedBy", value)}
@@ -452,7 +454,7 @@ function StateDialog({
             />
 
             <Choice
-              label={t("dialog.whoReadsItLabel")}
+              label="Who reads it"
               options={shown}
               value={draft.shown}
               onChange={(value) => put("shown", value)}
@@ -472,16 +474,12 @@ function StateDialog({
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertPanel
           danger
-          title={
-            replaces
-              ? t("deleteDialog.title", { name: statLabel(replaces) })
-              : t("deleteDialog.titleFallback")
-          }
-          description={t("deleteDialog.description")}
+          title={replaces ? `Delete ${statLabel(replaces)}?` : "Delete state?"}
+          description="Removes this state definition from the world. Values already recorded are kept if you add it again later."
           agentConfirm={
             replaces
-              ? t("deleteDialog.agentConfirm", { name: replaces })
-              : t("deleteDialog.agentConfirmFallback")
+              ? `Deletes the ${replaces} state from the world`
+              : "Deletes this state"
           }
           onConfirm={() => {
             setConfirmDelete(false);
@@ -498,9 +496,6 @@ function StateDialog({
 }
 
 export function StateSettings() {
-  const t = useTranslations("settingsPages.states");
-  const { list } = useFormatters();
-  const adviceMessages = useStatAdviceMessages();
   const { enabled, canManage, data, error, saveCatalog, stale, refresh } =
     useStats();
   const [editing, setEditing] = useState<
@@ -520,21 +515,27 @@ export function StateSettings() {
 
   if (!enabled) {
     return (
-      <SettingsPage title={t("title")} description={t("description")}>
-        <Unavailable requires={["stats"]} title={t("unavailableTitle")} />
+      <SettingsPage
+        title="States"
+        description="Values tracked on characters, relationships, and the world."
+      >
+        <Unavailable requires={["stats"]} title="States need a live Gateway" />
       </SettingsPage>
     );
   }
 
   if (!data) {
     return (
-      <SettingsPage title={t("title")} description={t("description")}>
+      <SettingsPage
+        title="States"
+        description="Values tracked on characters, relationships, and the world."
+      >
         {error ? (
-          <Callout tone="danger" title={t("loadErrorTitle")}>
+          <Callout tone="danger" title="Couldn't load states">
             {error.message}
           </Callout>
         ) : (
-          <Note>{t("loading")}</Note>
+          <Note>Loading states…</Note>
         )}
       </SettingsPage>
     );
@@ -542,20 +543,6 @@ export function StateSettings() {
 
   const { catalog, revision } = data;
   const seen = statsCharactersSee(catalog);
-
-  const summary = (stat: StatDefinition): string => {
-    const values =
-      stat.kind === "choice"
-        ? stat.values.map(({ name }) => name).join(", ")
-        : stat.bands?.length
-          ? stat.bands.map(({ name }) => name).join(", ")
-          : t("summary.range", { min: stat.min, max: stat.max });
-    return t("summary.line", {
-      subject: t(`on.${stat.on}.label`),
-      values,
-      changedBy: t(`changedBy.${stat.changedBy}.summary`),
-    });
-  };
 
   const save = async (
     next: StatCatalog,
@@ -567,13 +554,11 @@ export function StateSettings() {
       await saveCatalog(next, base);
       toast.success(
         done,
-        undo
-          ? { action: { label: t("toasts.undo"), onAction: undo } }
-          : undefined,
+        undo ? { action: { label: "Undo", onAction: undo } } : undefined,
       );
       return true;
     } catch (cause) {
-      toast.error(t("toasts.saveFailed"), {
+      toast.error("Couldn't save the states", {
         description: cause instanceof Error ? cause.message : String(cause),
       });
       return false;
@@ -587,17 +572,12 @@ export function StateSettings() {
     const conflict = editConflict(catalog, opened);
     if (!conflict) return false;
     const label = statLabel(opened.name);
-    toast.error(
-      doing === "save"
-        ? t("toasts.conflictSave", { name: label.toLowerCase() })
-        : t("toasts.conflictDelete", { name: label.toLowerCase() }),
-      {
-        description:
-          conflict === "deleted"
-            ? t("toasts.conflictDeletedDescription", { name: label })
-            : t("toasts.conflictChangedDescription", { name: label }),
-      },
-    );
+    toast.error(`Couldn't ${doing} ${label.toLowerCase()}`, {
+      description:
+        conflict === "deleted"
+          ? `${label} was deleted elsewhere while this was open.`
+          : `${label} changed elsewhere while this was open. Reopen it to see the latest version.`,
+    });
     return true;
   };
 
@@ -606,39 +586,32 @@ export function StateSettings() {
     return save(
       catalog.filter(({ name }) => name !== stat.name),
       revision,
-      t("toasts.deleted"),
+      "State deleted",
       () => {
         const now = latest.current;
         if (now.catalog.some(({ name }) => name === stat.name)) {
           toast.error(
-            t("toasts.restoreFailed", {
-              name: statLabel(stat.name).toLowerCase(),
-            }),
-            { description: t("toasts.restoreNameTaken") },
+            `Couldn't restore ${statLabel(stat.name).toLowerCase()}`,
+            { description: "Another state has that name now." },
           );
           return;
         }
         void save(
           [...now.catalog.slice(0, at), stat, ...now.catalog.slice(at)],
           now.revision,
-          t("toasts.restored"),
+          "State restored",
         );
       },
     );
   };
 
-  const catalogNotes = catalogAdvice(catalog, {
-    reviewedTogether: (names) =>
-      t("advice.reviewedTogether", {
-        count: names.length,
-        names: list(names),
-      }),
-  });
-
   return (
-    <SettingsPage title={t("title")} description={t("description")}>
+    <SettingsPage
+      title="States"
+      description="Values tracked on characters, relationships, and the world."
+    >
       <SettingsSection
-        title={t("sectionTitle")}
+        title="Tracked states"
         action={
           canManage ? (
             <Button
@@ -647,31 +620,31 @@ export function StateSettings() {
               icon={<PlusIcon aria-hidden />}
               onClick={() => setEditing({ draft: EMPTY_DRAFT })}
             >
-              {t("newStateButton")}
+              New state
             </Button>
           ) : null
         }
       >
         {stale ? (
           <Callout
-            title={t("stale.title")}
+            title="States may be out of date"
             action={
               <Button
                 size="sm"
                 tone="soft"
                 onClick={() =>
                   void refresh().catch(() =>
-                    toast.error(t("stale.refreshFailedTitle"), {
-                      description: t("stale.refreshFailedDescription"),
+                    toast.error("Couldn't read the states", {
+                      description: "The server did not answer. Try again soon.",
                     }),
                   )
                 }
               >
-                {t("stale.readAgain")}
+                Read again
               </Button>
             }
           >
-            {t("stale.body")}
+            The latest states could not be refreshed automatically.
           </Callout>
         ) : null}
 
@@ -680,7 +653,7 @@ export function StateSettings() {
             {catalog.map((stat) => (
               <li key={stat.name}>
                 <SettingsRowButton
-                  aria-label={t("editAriaLabel", { name: stat.name })}
+                  aria-label={`Edit ${stat.name}`}
                   disabled={!canManage}
                   onClick={() =>
                     setEditing({ draft: toDraft(stat), opened: stat })
@@ -693,7 +666,7 @@ export function StateSettings() {
                     <span className="truncate text-xs text-ui-soft">
                       {summary(stat)}
                     </span>
-                    {statAdvice(stat, adviceMessages).map(({ brief }) =>
+                    {statAdvice(stat).map(({ brief }) =>
                       brief ? (
                         <span
                           key={brief}
@@ -714,7 +687,9 @@ export function StateSettings() {
           </SettingsGroup>
         ) : (
           <div className="rounded-2xl border border-dashed border-ui-line p-4">
-            <Note>{t("emptyNote")}</Note>
+            <Note>
+              No states yet. New state starts one, from an example if you like.
+            </Note>
           </div>
         )}
 
@@ -728,12 +703,12 @@ export function StateSettings() {
             )}
           >
             {seen > STATS_ADVISED
-              ? t("trackedCount.over", { seen, advised: STATS_ADVISED })
-              : t("trackedCount.advised", { seen, advised: STATS_ADVISED })}
+              ? `Characters track ${seen} of these each turn—more than the ${STATS_ADVISED} or so that work best, so each gets less attention.`
+              : `Characters track ${seen} of these each turn. Keeping ${STATS_ADVISED} or fewer works best.`}
           </p>
         ) : null}
 
-        {catalogNotes.map((text) => (
+        {catalogAdvice(catalog).map((text) => (
           <p key={text} className="text-xs text-ui-soft">
             {text}
           </p>
@@ -755,7 +730,7 @@ export function StateSettings() {
           onSave={async (stat) => {
             const { opened } = editing;
             if (!opened) {
-              return save([...catalog, stat], revision, t("toasts.added"));
+              return save([...catalog, stat], revision, "State added");
             }
             if (changedElsewhere(opened, "save")) return false;
             const made = withLinesKept(stat, opened);
@@ -764,7 +739,7 @@ export function StateSettings() {
                 entry.name === opened.name ? made : entry,
               ),
               revision,
-              t("toasts.saved"),
+              "State saved",
             );
           }}
           onDelete={async () => {

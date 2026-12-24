@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
 import { cx } from "@/ui/cx";
 
 const SHADES = " .:-=+*#%@";
@@ -55,7 +54,6 @@ function sculpt(pixels: Uint8ClampedArray, head: boolean): number[][] {
  * turns on its own unless motion is reduced.
  */
 export function AsciiCat({ className }: { className?: string }) {
-  const t = useTranslations("setup.asciiCat");
   const ref = useRef<HTMLCanvasElement>(null);
   const [words, setWords] = useState<
     readonly { id: number; x: number; y: number }[]
@@ -233,7 +231,7 @@ export function AsciiCat({ className }: { className?: string }) {
             setWords((shown) => shown.filter((word) => word.id !== id))
           }
         >
-          {t("meow")}
+          Nya~
         </span>
       ))}
     </div>

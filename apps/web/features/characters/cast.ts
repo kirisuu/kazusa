@@ -3,7 +3,6 @@
 import type { CharacterSummary } from "@kazusa/client";
 import { useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { useOffstage } from "@/hooks/use-stage";
 import { usePageName } from "@/hooks/use-wiki";
@@ -65,7 +64,6 @@ function useSimulated(): readonly CharacterSummary[] {
  * is the same people in reading order, which a profile turns through.
  */
 export function useCastBook() {
-  const t = useTranslations("characters.grouping");
   const cast = useSimulated();
   const offstage = useOffstage();
   const watchlist = useWatchlist();
@@ -93,7 +91,7 @@ export function useCastBook() {
     const groups: Group[] =
       by === "name"
         ? groupByLetter(found, han)
-        : groupByNearest(found, pageName, t("noGroup"));
+        : groupByNearest(found, pageName);
     return {
       cast,
       groups,
@@ -102,7 +100,7 @@ export function useCastBook() {
       query,
       by,
     };
-  }, [cast, offstage, watchlist, pageName, show, q, query, by, han, t]);
+  }, [cast, offstage, watchlist, pageName, show, q, query, by, han]);
 }
 
 /** Which gallery tile should regain focus when returning from a profile. */

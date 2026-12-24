@@ -3,7 +3,6 @@
 import { MessagesSquareIcon } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import { useEffect, useRef } from "react";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useCharacters } from "@/hooks/use-characters";
 import { useChatActions, useChats } from "@/hooks/use-chats";
@@ -29,7 +28,6 @@ import { conversationParsers } from "./open";
  * who arrives with nothing open gets the liveliest text, once.
  */
 export function ChatsStage() {
-  const t = useTranslations("chats.stage");
   const docked = useMediaQuery("(min-width: 1024px)");
   const { player, operator, watching, world } = useSources();
   const consoleMember = world?.console?.member;
@@ -143,7 +141,7 @@ export function ChatsStage() {
     const next = createChat(
       {
         type: "direct",
-        name: byId.get(target)?.name ?? (toConsole ? t("console") : target),
+        name: byId.get(target)?.name ?? (toConsole ? "Console" : target),
         members: [target],
       },
       self,
@@ -165,7 +163,6 @@ export function ChatsStage() {
     canPlay,
     accessLoading,
     chatsLoading,
-    t,
   ]);
 
   const everyone = useObservedChats();
@@ -254,19 +251,21 @@ export function ChatsStage() {
   if (!docked)
     return (
       <Note inset="panel">
-        {chatsError || everyone.error ? t("loadError") : t("loading")}
+        {chatsError || everyone.error
+          ? "Couldn't load conversations."
+          : "Loading…"}
       </Note>
     );
 
   return (
     <section
-      aria-label={t("sectionLabel")}
+      aria-label="Chats"
       className="grid flex-1 place-content-center justify-items-center gap-3 p-8 text-center"
     >
       <span className="grid size-14 place-items-center rounded-[1.25rem] bg-ui-tint text-ui-primary motion-safe:animate-ui-bob [&_svg]:size-6">
         <MessagesSquareIcon aria-hidden />
       </span>
-      <h2 className="text-lg font-extrabold">{t("pickConversation")}</h2>
+      <h2 className="text-lg font-extrabold">Pick a conversation</h2>
     </section>
   );
 }

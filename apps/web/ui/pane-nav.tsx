@@ -4,7 +4,6 @@ import { ChevronLeftIcon, ListFilterIcon } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 import { Button, IconButton } from "./button";
 import { cx } from "./cx";
-import { useUiLabels } from "./labels";
 
 /**
  * How a stage shown on its own (a phone, a narrow window) gets back to the list
@@ -39,11 +38,10 @@ export function usePaneNav(): PaneNav {
 /** Back to the list, at the start of a stage's header; nothing when docked. */
 export function PaneBackButton({ className }: { className?: string }) {
   const { back } = usePaneNav();
-  const labels = useUiLabels();
   if (!back) return null;
   return (
     <IconButton
-      label={labels.backTo(back.label)}
+      label={`Back to ${back.label.toLowerCase()}`}
       size="md"
       className={cx("-ms-1.5 shrink-0", className)}
       onClick={back.go}

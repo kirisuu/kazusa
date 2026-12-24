@@ -11,7 +11,6 @@ import {
 import { domToBlob } from "modern-screenshot";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { exportScale } from "@/lib/source/chats/screenshot";
 import type { ChatInfo } from "@/lib/source/chats/types";
@@ -71,7 +70,6 @@ export function ScreenshotDialog({
     fallbackName?: string,
   ) => { name: string; avatarUrl?: string };
 }) {
-  const t = useTranslations("chats.screenshot");
   const card = useRef<HTMLDivElement>(null);
   // Drawn once per opening: a message arriving meanwhile mustn't redraw (and
   // throw away) the picture about to be copied.
@@ -90,7 +88,9 @@ export function ScreenshotDialog({
       await settled(node);
       const scale = exportScale(CARD_WIDTH_PX, node.offsetHeight);
       if (!scale) {
-        throw new Error(t("tooManyMessages"));
+        throw new Error(
+          "That's too many messages for one image. Select fewer and try again.",
+        );
       }
       const blob = await domToBlob(node, {
         scale,
@@ -114,14 +114,17 @@ export function ScreenshotDialog({
       if (!cancelled)
         setPicture({
           state: "failed",
-          reason: error instanceof Error ? error.message : t("failed"),
+          reason:
+            error instanceof Error
+              ? error.message
+              : "The image couldn't be made.",
         });
     });
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [open, chat.name, t]);
+  }, [open, chat.name]);
 
   const ready = picture.state === "ready" ? picture : undefined;
   const canShare =
@@ -135,10 +138,12 @@ export function ScreenshotDialog({
       await navigator.clipboard.write([
         new ClipboardItem({ "image/png": ready.blob }),
       ]);
-      toast.success(t("copied"));
+      toast.success("Image copied");
       onDone();
     } catch {
-      toast.error(t("copyFailed"));
+      toast.error(
+        "Couldn't copy: the browser blocked the clipboard. Save it instead.",
+      );
     }
   };
   const save = () => {
@@ -147,7 +152,7 @@ export function ScreenshotDialog({
     link.href = ready.url;
     link.download = ready.file.name;
     link.click();
-    toast.success(t("saved"));
+    toast.success("Image saved");
     onDone();
   };
   const share = async () => {
@@ -158,7 +163,7 @@ export function ScreenshotDialog({
     } catch (error) {
       // Closing the share sheet isn't a failure.
       if (error instanceof DOMException && error.name === "AbortError") return;
-      toast.error(t("shareFailed"));
+      toast.error("Couldn't share the image. Save it instead.");
     }
   };
 
@@ -187,8 +192,8 @@ export function ScreenshotDialog({
 
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogPanel
-          title={t("title")}
-          description={t("messageCount", { count })}
+          title="Screenshot"
+          description={`${count} ${count === 1 ? "message" : "messages"}`}
           size="sm"
           full
           closable
@@ -199,7 +204,7 @@ export function ScreenshotDialog({
                 icon={<DownloadIcon aria-hidden />}
                 onClick={save}
               >
-                {t("saveImage")}
+                Save image
               </Button>
               {canShare ? (
                 <Button
@@ -208,7 +213,7 @@ export function ScreenshotDialog({
                   icon={<ShareIcon aria-hidden />}
                   onClick={() => void share()}
                 >
-                  {t("share")}
+                  Share
                 </Button>
               ) : (
                 <Button
@@ -217,7 +222,7 @@ export function ScreenshotDialog({
                   icon={<CopyIcon aria-hidden />}
                   onClick={() => void copy()}
                 >
-                  {t("copyImage")}
+                  Copy image
                 </Button>
               )}
             </>
@@ -227,7 +232,7 @@ export function ScreenshotDialog({
             {ready ? (
               <img
                 src={ready.url}
-                alt={t("previewAlt", { count })}
+                alt={`Screenshot of ${count} ${count === 1 ? "message" : "messages"}`}
                 className="mx-auto block h-auto w-full max-w-80 rounded-xl shadow-ui motion-safe:animate-ui-enter max-sm:max-w-full"
               />
             ) : picture.state === "failed" ? (
@@ -238,7 +243,7 @@ export function ScreenshotDialog({
             ) : (
               <LoaderCircleIcon
                 role="img"
-                aria-label={t("makingImage")}
+                aria-label="Making the image"
                 className="size-6 self-center text-ui-soft motion-safe:animate-ui-spin"
               />
             )}

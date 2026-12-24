@@ -7,7 +7,6 @@ import type {
 } from "@kazusa/client";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import {
   removePicture,
@@ -88,12 +87,9 @@ function OutfitHead({
   empty: boolean;
   onChanged: () => Promise<unknown>;
 }) {
-  const t = useTranslations("characters.looksEditor");
   const [asking, setAsking] = useState(false);
   if (!outfit)
-    return (
-      <h3 className="text-[0.9375rem] font-extrabold">{t("usualClothes")}</h3>
-    );
+    return <h3 className="text-[0.9375rem] font-extrabold">Usual clothes</h3>;
   return (
     <div className="flex flex-col gap-1.5">
       <h3 className="text-[0.9375rem] font-extrabold capitalize">{outfit}</h3>
@@ -101,11 +97,11 @@ function OutfitHead({
         <SavedOnLeave
           key={worn}
           value={worn}
-          label={t("outfitDescriptionLabel", { outfit })}
-          placeholder={t("whatIsWorn")}
+          label={`What the ${outfit} outfit is`}
+          placeholder="What is worn"
           className="h-9 max-w-xl flex-1"
           onSave={async (text) => {
-            if (!text) throw new Error(t("outfitDescriptionRequired"));
+            if (!text) throw new Error("Say what the outfit is, or remove it.");
             await saveStickers({ id, outfits: { [outfit]: text } });
             await onChanged();
           }}
@@ -117,15 +113,15 @@ function OutfitHead({
             icon={<Trash2Icon aria-hidden />}
             onClick={() => setAsking(true)}
           >
-            {t("removeOutfit")}
+            Remove outfit
           </Button>
         ) : null}
       </div>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertPanel
           danger
-          title={t("removeOutfitTitle", { outfit })}
-          description={t("removeOutfitDescription")}
+          title={`Remove the ${outfit} outfit?`}
+          description="It has no pictures."
           onConfirm={() =>
             void saveStickers({ id, outfits: { [outfit]: null } })
               .then(onChanged)
@@ -153,7 +149,6 @@ export function LooksEditor({
   /** Back to the looks; each change is already saved by then. */
   onClose: () => void;
 }) {
-  const t = useTranslations("characters.looksEditor");
   const [adding, setAdding] = useState<{
     kind: "portrait" | "sticker";
     outfit: string | undefined;
@@ -192,7 +187,7 @@ export function LooksEditor({
         return (
           <section
             key={outfit ?? ""}
-            aria-label={outfit ?? t("usualClothes")}
+            aria-label={outfit ?? "Usual clothes"}
             className="flex flex-col gap-4 motion-safe:animate-ui-rise"
           >
             <OutfitHead
@@ -203,19 +198,14 @@ export function LooksEditor({
               onChanged={onChanged}
             />
             <div className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-ui-soft">
-                {t("portraits")}
-              </span>
+              <span className="text-xs font-bold text-ui-soft">Portraits</span>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] gap-3">
                 {pictures.map((portrait) => (
                   <li key={portrait.name}>
                     <PictureTile
                       url={portrait.url}
                       name={portrait.mood}
-                      what={t("portraitWhat", {
-                        name,
-                        picture: portrait.name,
-                      })}
+                      what={`${name}'s ${portrait.name} look`}
                       aspect="aspect-[4/5]"
                       fit="face"
                       editable
@@ -228,7 +218,7 @@ export function LooksEditor({
                 ))}
                 <li>
                   <AddTile
-                    label={t("addLook")}
+                    label="Add a look"
                     aspect="aspect-[4/5]"
                     onClick={() => setAdding({ kind: "portrait", outfit })}
                   />
@@ -236,19 +226,14 @@ export function LooksEditor({
               </ul>
             </div>
             <div className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-ui-soft">
-                {t("stickers")}
-              </span>
+              <span className="text-xs font-bold text-ui-soft">Stickers</span>
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-3">
                 {sent.map((sticker) => (
                   <li key={sticker.name}>
                     <PictureTile
                       url={sticker.url}
                       name={sticker.mood}
-                      what={t("stickerWhat", {
-                        name,
-                        picture: sticker.name,
-                      })}
+                      what={`${name}'s ${sticker.name} sticker`}
                       editable
                       onReplace={(file) =>
                         upload("sticker", sticker.name, file)
@@ -258,12 +243,8 @@ export function LooksEditor({
                       <SavedOnLeave
                         key={sticker.look ?? ""}
                         value={sticker.look ?? ""}
-                        label={t("stickerShowsLabel", {
-                          sticker: sticker.name,
-                        })}
-                        placeholder={t("stickerShowsPlaceholder", {
-                          mood: sticker.mood,
-                        })}
+                        label={`What the ${sticker.name} sticker shows`}
+                        placeholder={`${sticker.mood}, and what shows`}
                         className="h-8 px-2.5 text-xs"
                         onSave={async (text) => {
                           await saveStickers({
@@ -278,7 +259,7 @@ export function LooksEditor({
                 ))}
                 <li>
                   <AddTile
-                    label={t("addSticker")}
+                    label="Add a sticker"
                     onClick={() => setAdding({ kind: "sticker", outfit })}
                   />
                 </li>
@@ -304,19 +285,19 @@ export function LooksEditor({
         }}
       >
         <label className="flex w-40 flex-col gap-1.5 text-sm font-bold">
-          {t("newOutfit")}
+          New outfit
           <TextInput
             value={word}
-            placeholder={t("newOutfitPlaceholder")}
+            placeholder="swimsuit"
             className="h-9"
             onChange={(event) => setWord(event.target.value)}
           />
         </label>
         <label className="flex min-w-60 flex-1 flex-col gap-1.5 text-sm font-bold">
-          {t("whatIsWorn")}
+          What is worn
           <TextInput
             value={worn}
-            placeholder={t("whatIsWornPlaceholder")}
+            placeholder="A navy one-piece and a white sun hat"
             className="h-9"
             onChange={(event) => setWorn(event.target.value)}
           />
@@ -327,7 +308,7 @@ export function LooksEditor({
           icon={<PlusIcon aria-hidden />}
           disabled={!canAdd}
         >
-          {t("addOutfit")}
+          Add outfit
         </Button>
       </form>
 
@@ -336,27 +317,27 @@ export function LooksEditor({
         onOpenChange={(open) => !open && setAdding(undefined)}
         title={
           adding?.kind === "sticker"
-            ? t("addStickerTitle", { name })
-            : t("addLookTitle", { name })
+            ? `A sticker for ${name}`
+            : `A look for ${name}`
         }
         outfit={adding?.outfit}
         taken={taken}
         onAdd={async (picture, file) => {
           if (!adding) return;
           await upload(adding.kind, picture, file);
-          toast.success(t("addedPicture", { picture }));
+          toast.success(`Added ${picture}`);
         }}
       />
       <div
         role="region"
-        aria-label={t("editingBarLabel")}
+        aria-label="Editing"
         className="sticky bottom-3 z-20 flex items-center gap-2 rounded-[1.25rem] ui-raised px-3 py-2"
       >
         <p className="min-w-0 flex-1 px-1 text-[0.8125rem] font-semibold text-ui-soft">
-          {t("autosaveNote")}
+          Every change is saved as you make it.
         </p>
         <Button tone="primary" size="sm" onClick={onClose}>
-          {t("closeEditor")}
+          Close editor
         </Button>
       </div>
     </div>

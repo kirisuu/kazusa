@@ -4,7 +4,6 @@ import type { ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
-  CUSTOM_PROVIDER_IDS,
   WikiDeletePayloadSchema,
   WikiIdSchema,
   WikiKindSchema,
@@ -55,7 +54,6 @@ import {
   type Embedder,
 } from "./embeddings.ts";
 import { modelsConfig } from "../models/config.ts";
-import { customKey } from "../providers/custom.ts";
 import { modelSelection } from "../models/selection.ts";
 import {
   configuredChoice,
@@ -118,7 +116,6 @@ import {
   type FamiliarityRecord,
   type FamiliarityService,
 } from "./familiarity.ts";
-import { spokenByCharacters } from "../world/language.ts";
 
 export interface MemoryPrefetch {
   /** `On your mind`, empty when nothing came up. */
@@ -494,13 +491,11 @@ export function registerMemory(
         baseUrl: choice.baseUrl,
         model: choice.model,
         apiKey: async () =>
-          CUSTOM_PROVIDER_IDS.includes(choice.provider)
-            ? customKey(choice.provider, choice.baseUrl)
-            : (
-                await api.runtime.modelAuth.resolveApiKeyForProvider({
-                  provider: choice.provider,
-                })
-              ).apiKey,
+          (
+            await api.runtime.modelAuth.resolveApiKeyForProvider({
+              provider: choice.provider,
+            })
+          ).apiKey,
       }),
       vectors: choice.vectors,
     };
@@ -673,7 +668,6 @@ export function registerMemory(
       similar: similarTo,
       text: (ref, values, agentId) =>
         text(ref, values, { agentId, workspaceDir: workspaceOf(agentId) }),
-      language: () => spokenByCharacters(),
       ...(deps.states ? { states: deps.states } : {}),
       ...(deps.room ? { room: deps.room } : {}),
       deliver: async (agentId, message) => {

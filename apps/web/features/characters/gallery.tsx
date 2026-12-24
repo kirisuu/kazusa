@@ -19,7 +19,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { useAccess } from "@/hooks/use-access";
 import { useCharacters } from "@/hooks/use-characters";
@@ -46,7 +45,7 @@ import { Segmented, SegmentedItem } from "@/ui/segmented";
 import { usePlainText } from "../wiki/links";
 import { wikiParsers } from "../wiki/search-params";
 import { wikiPatch } from "../wiki/open";
-import { useNoFavorites } from "./favorites";
+import { NO_FAVORITES } from "./favorites";
 import { NewCharacterDialog } from "./new-character-dialog";
 import {
   clearGalleryFocus,
@@ -55,7 +54,7 @@ import {
   useCastBook,
 } from "./cast";
 import { StageDialog, type StageRequest } from "./stage-dialog";
-import { usePresence, usePresenceText } from "./presence";
+import { PRESENCE_TEXT, usePresence } from "./presence";
 import {
   charactersParsers,
   profilePatch,
@@ -85,8 +84,6 @@ export function Gallery({
 }: {
   onOpen?: (id: string, navigate: () => void) => void;
 } = {}) {
-  const t = useTranslations("characters.gallery");
-  const noFavorites = useNoFavorites();
   const { groups, cast, show, query, by } = useCastBook();
   const offstage = useOffstage();
   const [, setParams] = useQueryStates({
@@ -138,15 +135,15 @@ export function Gallery({
     <div className="flex min-h-0 flex-col">
       <header className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-1 max-md:px-4 max-md:pt-4">
         <div className="me-auto flex min-w-0 items-baseline gap-2 max-sm:w-full">
-          <h1 className="text-[1.375rem] font-extrabold">{t("title")}</h1>
+          <h1 className="text-[1.375rem] font-extrabold">Characters</h1>
           <p className="text-sm font-bold text-ui-soft tabular-nums">
-            {t("activeCount", { active: onstageCount, total: cast.length })}
+            {`${onstageCount} of ${cast.length} active`}
           </p>
         </div>
         <SearchInput
           className="w-60 flex-none bg-ui-ground max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
-          aria-label={t("searchLabel")}
-          placeholder={t("searchPlaceholder")}
+          aria-label="Find a character or group"
+          placeholder="Find by name or group"
           value={query}
           onChange={(e) => {
             clearRestore();
@@ -157,7 +154,7 @@ export function Gallery({
           }}
         />
         <Segmented<Show>
-          aria-label={t("showLabel")}
+          aria-label="Show"
           className="max-sm:order-last max-sm:flex max-sm:w-full"
           value={show ?? "all"}
           onValueChange={(next) =>
@@ -169,20 +166,20 @@ export function Gallery({
           }
         >
           <SegmentedItem value="all" className="max-sm:px-2">
-            {t("show.all")}
+            Everyone
           </SegmentedItem>
           <SegmentedItem value="onstage" className="max-sm:px-2">
-            {t("show.onstage")}
+            Active
           </SegmentedItem>
           <SegmentedItem value="offstage" className="max-sm:px-2">
-            {t("show.offstage")}
+            Inactive
           </SegmentedItem>
           <SegmentedItem value="favorites" className="max-sm:px-2">
-            {t("show.favorites")}
+            Favorites
           </SegmentedItem>
         </Segmented>
         <Segmented<CastArrangement>
-          aria-label={t("arrangeLabel")}
+          aria-label="Arrange"
           value={by}
           onValueChange={(next) =>
             next &&
@@ -193,16 +190,16 @@ export function Gallery({
           }
         >
           <SegmentedItem value="group" className="max-sm:px-2.5">
-            {t("arrange.group")}
+            Groups
           </SegmentedItem>
           <SegmentedItem value="name" className="max-sm:px-2.5">
-            {t("arrange.name")}
+            A–Z
           </SegmentedItem>
         </Segmented>
         {canManage || canPlay ? (
           <Menu>
             <MenuTrigger
-              render={<IconButton label={t("more")} tone="soft" size="md" />}
+              render={<IconButton label="More" tone="soft" size="md" />}
             >
               <EllipsisIcon aria-hidden />
             </MenuTrigger>
@@ -212,7 +209,7 @@ export function Gallery({
                   icon={<UserRoundPlusIcon aria-hidden />}
                   onSelect={() => setCreating(true)}
                 >
-                  {t("newCharacter")}
+                  New character
                 </MenuItem>
               ) : null}
               {canStage ? (
@@ -222,7 +219,7 @@ export function Gallery({
                     setStageRequest({ label: "", cast, intent: "choose" })
                   }
                 >
-                  {t("whosActive")}
+                  {"Who's active…"}
                 </MenuItem>
               ) : null}
               {canPlay ? (
@@ -230,7 +227,7 @@ export function Gallery({
                   icon={<ArrowLeftRightIcon aria-hidden />}
                   onSelect={() => openPlayDialog()}
                 >
-                  {t("playAs")}
+                  Play as character…
                 </MenuItem>
               ) : null}
             </MenuContent>
@@ -245,26 +242,24 @@ export function Gallery({
         {groups.length === 0 ? (
           <div className="flex flex-1 pt-6">
             {query.trim() ? (
-              <Note>{t("empty.noMatch", { query: query.trim() })}</Note>
+              <Note>{`Nobody matches “${query.trim()}”.`}</Note>
             ) : show === "favorites" ? (
-              <EmptySeats title={t("empty.noFavoritesTitle")}>
-                {noFavorites}
-              </EmptySeats>
+              <EmptySeats title="No favorites yet">{NO_FAVORITES}</EmptySeats>
             ) : show === "offstage" ? (
-              <EmptySeats title={t("empty.nobodyInactiveTitle")}>
-                {t("empty.nobodyInactive")}
+              <EmptySeats title="Nobody inactive">
+                Everyone is active, thinking and acting.
               </EmptySeats>
             ) : show === "onstage" ? (
-              <EmptySeats title={t("empty.nobodyActiveTitle")}>
+              <EmptySeats title="Nobody active">
                 {canStage
-                  ? t("empty.nobodyActiveManage")
-                  : t("empty.nobodyActive")}
+                  ? "Activate people from Who's active in the ⋯ menu."
+                  : "Nobody is being simulated right now."}
               </EmptySeats>
             ) : (
-              <EmptySeats title={t("empty.noCharactersTitle")}>
+              <EmptySeats title="No characters yet">
                 {canManage
-                  ? t("empty.noCharactersManage")
-                  : t("empty.noCharacters")}
+                  ? "New character in the ⋯ menu adds someone."
+                  : "This world has nobody in it yet."}
               </EmptySeats>
             )}
           </div>
@@ -342,8 +337,9 @@ export function Gallery({
             }),
             character: null,
           });
-          toast(t("writingWikiPage", { name: page.name }), {
-            description: t("writingWikiPageDescription"),
+          toast(`Writing ${page.name}'s page in the Wiki`, {
+            description:
+              "People who aren't simulated live in the Wiki, not in Characters.",
           });
         }}
       />
@@ -379,7 +375,6 @@ function GroupHead({
       }
     | undefined;
 }) {
-  const t = useTranslations("characters.gallery");
   const title = "text-[0.9375rem] leading-snug font-extrabold";
   if (letter)
     return (
@@ -404,7 +399,7 @@ function GroupHead({
             render={
               <button
                 type="button"
-                aria-label={t("activeInGroup", { group: label })}
+                aria-label={`Active in ${label}`}
                 className="absolute inset-e-0 top-0 grid size-5 place-items-center rounded-full bg-ui-surface/90 text-ui-soft opacity-0 shadow-ui backdrop-blur-xs transition-opacity group-hover/head:opacity-100 hover:bg-ui-tint hover:text-ui-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ui-primary data-open:bg-ui-tint data-open:opacity-100 pointer-coarse:opacity-100"
               />
             }
@@ -417,7 +412,7 @@ function GroupHead({
               disabled={!cast.someOff}
               onSelect={() => cast.onCast("onstage")}
             >
-              {t("makeAllActive")}
+              Make all active
             </MenuItem>
             <MenuSeparator />
             <MenuItem
@@ -425,7 +420,7 @@ function GroupHead({
               disabled={!cast.someOn}
               onSelect={() => cast.onCast("offstage")}
             >
-              {t("makeAllInactive")}
+              Make all inactive
             </MenuItem>
           </MenuContent>
         </Menu>
@@ -452,9 +447,7 @@ const Card = memo(function Card({
   onRestored: () => void;
   onOpen: (id: string) => void;
 }) {
-  const t = useTranslations("characters.gallery");
   const { presence } = usePresence(character);
-  const presenceText = usePresenceText();
   const starred = useWatchlist().includes(character.id);
   const pageName = usePageName();
   const button = useRef<HTMLButtonElement>(null);
@@ -466,7 +459,7 @@ const Card = memo(function Card({
     onRestored();
   }, [restoreFocus, onRestored]);
 
-  const state = presence === "idle" ? "" : presenceText(presence);
+  const state = presence === "idle" ? "" : PRESENCE_TEXT[presence];
   const group =
     showGroup && character.groups?.[0] ? pageName(character.groups[0]) : "";
   return (
@@ -484,7 +477,7 @@ const Card = memo(function Card({
       >
         {starred ? (
           <StarIcon
-            aria-label={t("favoriteBadge")}
+            aria-label="Favorite"
             className="absolute inset-e-2 top-2 size-4 fill-current text-ui-primary drop-shadow-sm"
           />
         ) : null}

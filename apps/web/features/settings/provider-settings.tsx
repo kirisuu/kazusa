@@ -1,20 +1,9 @@
 "use client";
 
-import {
-  CUSTOM_PROVIDER_IDS,
-  type ModelProviderStatus,
-  type ProviderSummary,
-} from "@kazusa/client";
-import {
-  EllipsisIcon,
-  PencilIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  ServerIcon,
-  Trash2Icon,
-} from "lucide-react";
+import type { ModelProviderStatus, ProviderSummary } from "@kazusa/client";
+import { ArrowUpRightIcon, EllipsisIcon, RefreshCwIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
+import { toast } from "@/ui/toast";
 import {
   useDecisionModels,
   useEmbeddingModels,
@@ -22,11 +11,11 @@ import {
 } from "@/hooks/use-model-roles";
 import { useModels } from "@/hooks/use-models";
 import { useProviders } from "@/hooks/use-providers";
-import { useFormatters } from "@/lib/i18n/format";
-import { lookUpModels } from "@/lib/source/models/http";
 import { Button, IconButton } from "@/ui/button";
-import { CommandDialog, CommandGroup, CommandItem } from "@/ui/command";
 import { AlertDialog, AlertPanel } from "@/ui/dialog";
+import { PasswordField, TextField } from "@/ui/field";
+import { SearchInput } from "@/ui/input";
+import { SwitchRow } from "@/ui/switch";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/ui/menu";
 import { Note } from "@/ui/note";
 import {
@@ -34,14 +23,9 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSection,
+  StatusDot,
 } from "@/ui/settings";
-import { SwitchRow } from "@/ui/switch";
-import { toast } from "@/ui/toast";
-import { CustomProviderDialog } from "./custom-provider-dialog";
 import { failureText } from "./model-labels";
-import { ProviderKeyDialog, shortAddress } from "./provider-key-dialog";
-import { ProviderMark } from "./provider-mark";
-import { removalNote, runsLine, useProviderUses } from "./provider-uses";
 
 const FRESH_MS = 1600;
 
@@ -53,107 +37,214 @@ interface Row {
   readonly status: Status | undefined;
 }
 
-export interface ProviderProblemMessages {
-  readonly authRejectedLabel: string;
-  readonly authRejectedDetail: string;
-  readonly unavailableLabel: string;
-  readonly unavailableDetail: string;
-  readonly unavailableDetailAt: (address: string) => string;
-  readonly noModelsLabel: string;
-  readonly noModelsLocal: (label: string) => string;
-  readonly noModelsLocalAt: (label: string, address: string) => string;
-  readonly noModelsRemote: string;
+function keyLine(provider: ProviderSummary): string {
+  switch (provider.key) {
+    case "profile":
+      return provider.local ? "Connected" : "Key saved";
+    case "env":
+      return "Key from the environment";
+    case "config":
+      return "Set in OpenClaw settings";
+    case "none":
+      return "Signed in through OpenClaw";
+  }
 }
 
-/** What's wrong with a provider, in a word or two and in full. */
-export function providerProblem(
-  { provider, models, status }: Row,
-  messages: ProviderProblemMessages,
-): readonly [label: string, detail: string] | undefined {
-  const address = provider.address ? shortAddress(provider.address) : undefined;
-  if (status === "auth-rejected")
-    return [messages.authRejectedLabel, messages.authRejectedDetail];
-  if (status === "unavailable")
-    return [
-      messages.unavailableLabel,
-      address
-        ? messages.unavailableDetailAt(address)
-        : messages.unavailableDetail,
-    ];
-  if (models > 0) return undefined;
-  return [
-    messages.noModelsLabel,
-    provider.local
-      ? address
-        ? messages.noModelsLocalAt(provider.label, address)
-        : messages.noModelsLocal(provider.label)
-      : messages.noModelsRemote,
-  ];
+/** `http://127.0.0.1:8090` → `127.0.0.1:8090`. */
+const shortAddress = (address: string) => address.replace(/^https?:\/\//, "");
+
+interface Connection {
+  readonly key?: string;
+  /** Empty goes back to the provider's default. */
+  readonly address?: string;
+}
+
+function KeyForm({
+  provider,
+  connected = false,
+  onSave,
+  onCancel,
+}: {
+  provider: ProviderSummary;
+  /** Its key is kept unless a new one is pasted. */
+  connected?: boolean;
+  onSave: (connection: Connection) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const addressable = provider.defaultAddress !== undefined;
+  const optional = provider.local === true || (connected && addressable);
+  const [key, setKey] = useState("");
+  const [address, setAddress] = useState(
+    provider.address && provider.address !== provider.defaultAddress
+      ? provider.address
+      : "",
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if ((!key.trim() && !optional) || saving) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      await onSave({
+        ...(key.trim() ? { key: key.trim() } : {}),
+        ...(addressable ? { address: address.trim() } : {}),
+      });
+    } catch (failure) {
+      setError(failureText(failure));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(event) => void submit(event)}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !saving) onCancel();
+      }}
+      className="flex flex-col gap-2.5"
+    >
+      {addressable ? (
+        <TextField
+          label={`${provider.label} address`}
+          autoFocus
+          mono
+          placeholder={shortAddress(provider.defaultAddress ?? "")}
+          value={address}
+          disabled={saving}
+          onChange={(event) => {
+            setAddress(event.target.value);
+            setError(undefined);
+          }}
+        />
+      ) : null}
+      <PasswordField
+        label={`${provider.label} API key`}
+        labelHidden={!addressable}
+        autoFocus={!addressable}
+        placeholder={
+          connected && addressable
+            ? "Keep the key it has"
+            : optional
+              ? "API key (optional)"
+              : "Paste your API key"
+        }
+        value={key}
+        disabled={saving}
+        error={error}
+        onValueChange={(next) => {
+          setKey(next);
+          setError(undefined);
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="submit"
+          tone="primary"
+          size="sm"
+          pending={saving}
+          disabled={!key.trim() && !optional}
+        >
+          {key.trim() ? "Save key" : connected ? "Save" : "Connect"}
+        </Button>
+        <Button
+          type="button"
+          tone="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+        {provider.keysUrl ? (
+          <a
+            href={provider.keysUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="ms-auto inline-flex items-center gap-0.5 text-xs font-semibold text-ui-soft underline-offset-4 hover:text-ui-ink hover:underline"
+          >
+            {optional ? `Get ${provider.label}` : `Get a ${provider.label} key`}
+            <ArrowUpRightIcon aria-hidden className="size-3" />
+          </a>
+        ) : null}
+      </div>
+    </form>
+  );
 }
 
 function ConnectedRow({
   row,
-  uses,
+  editing,
   fresh,
   onEdit,
+  onCancel,
+  onSave,
   onRemove,
 }: {
   row: Row;
-  uses: readonly string[] | undefined;
+  editing: boolean;
   fresh: boolean;
   onEdit: () => void;
+  onCancel: () => void;
+  onSave: (connection: Connection) => Promise<void>;
   onRemove: () => void;
 }) {
-  const t = useTranslations("settingsPages.providers");
-  const { list } = useFormatters();
-  const { provider, models } = row;
-  const problem = providerProblem(row, {
-    authRejectedLabel: t("problem.authRejectedLabel"),
-    authRejectedDetail: t("problem.authRejectedDetail"),
-    unavailableLabel: t("problem.unavailableLabel"),
-    unavailableDetail: t("problem.unavailableDetail"),
-    unavailableDetailAt: (address) =>
-      t("problem.unavailableDetailAt", { address }),
-    noModelsLabel: t("problem.noModelsLabel"),
-    noModelsLocal: (label) => t("problem.noModelsLocal", { label }),
-    noModelsLocalAt: (label, address) =>
-      t("problem.noModelsLocalAt", { label, address }),
-    noModelsRemote: t("problem.noModelsRemote"),
-  });
-
-  const originText = (() => {
-    if (provider.key === "env") return t("row.originEnv");
-    if (provider.key === "config") return t("row.originConfig");
-    if (provider.key === "none") return t("row.originNone");
-    const address = provider.address && shortAddress(provider.address);
-    return address?.startsWith(provider.label) ? undefined : address;
-  })();
-
-  const runs = runsLine(uses, {
-    runs: (names) => t("uses.runs", { uses: names }),
-    notUsedYet: t("uses.notUsedYet"),
-    list,
-  });
+  const { provider, models, status } = row;
+  const local = provider.local === true;
+  const rejected = status === "auth-rejected";
+  const unreachable = status === "unavailable";
+  const empty = !rejected && !unreachable && models === 0;
+  const problem = rejected || unreachable || empty;
 
   return (
     <SettingsRow
       fresh={fresh}
-      icon={
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ui-tint text-ui-ink">
-          <ProviderMark provider={provider.id} className="size-4" />
-        </span>
-      }
+      icon={<StatusDot tone={problem ? "error" : "ok"} />}
       title={provider.label}
-      detail={problem?.[1] ?? [runs, originText].filter(Boolean).join(" · ")}
+      detail={
+        !empty ? (
+          provider.address ? (
+            `${keyLine(provider)} · ${shortAddress(provider.address)}`
+          ) : (
+            keyLine(provider)
+          )
+        ) : local ? (
+          <>
+            {`No models found. Is ${provider.label} running${provider.address ? ` at ${shortAddress(provider.address)}` : ""}? `}
+            {provider.keysUrl ? (
+              <a
+                href={provider.keysUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-4 hover:text-ui-ink"
+              >
+                {`Get ${provider.label}`}
+              </a>
+            ) : null}
+          </>
+        ) : (
+          "No models found. Check the key."
+        )
+      }
       action={
         <>
-          {problem ? (
+          {empty ? (
             <span className="text-xs font-semibold text-ui-danger">
-              {problem[0]}
+              No models
+            </span>
+          ) : rejected ? (
+            <span className="text-xs font-semibold text-ui-danger">
+              Key rejected
+            </span>
+          ) : unreachable ? (
+            <span className="text-xs font-semibold text-ui-danger">
+              Can&apos;t reach it
             </span>
           ) : (
-            <span className="text-xs text-ui-soft tabular-nums">
-              {t("row.modelsCount", { count: models })}
+            <span className="font-[ui-monospace,monospace] text-xs text-ui-soft tabular-nums">
+              {`${models} ${provider.speech ? "voice " : ""}${models === 1 ? "model" : "models"}`}
             </span>
           )}
           {provider.key === "profile" ? (
@@ -161,7 +252,7 @@ function ConnectedRow({
               <MenuTrigger
                 render={
                   <IconButton
-                    label={t("row.optionsAriaLabel", { label: provider.label })}
+                    label={`${provider.label} key options`}
                     size="sm"
                   />
                 }
@@ -169,139 +260,51 @@ function ConnectedRow({
                 <EllipsisIcon aria-hidden />
               </MenuTrigger>
               <MenuContent align="end">
-                <MenuItem icon={<PencilIcon aria-hidden />} onSelect={onEdit}>
-                  {t("row.edit")}
+                <MenuItem onClick={onEdit}>
+                  {provider.defaultAddress
+                    ? "Change address or key"
+                    : local
+                      ? "Set a key"
+                      : "Replace key"}
                 </MenuItem>
-                <MenuItem
-                  danger
-                  icon={<Trash2Icon aria-hidden />}
-                  onSelect={onRemove}
-                >
-                  {t("row.remove")}
+                <MenuItem danger onClick={onRemove}>
+                  {local ? "Disconnect" : "Remove key"}
                 </MenuItem>
               </MenuContent>
             </Menu>
           ) : null}
         </>
       }
-    />
-  );
-}
-
-/** Every provider not connected yet, found by typing, or one by its address. */
-function AddProviderDialog({
-  open,
-  onOpenChange,
-  providers,
-  onPick,
-  onCustom,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  providers: readonly ProviderSummary[];
-  onPick: (provider: ProviderSummary) => void;
-  /** Absent when there is no room for another. */
-  onCustom: (() => void) | undefined;
-}) {
-  const t = useTranslations("settingsPages.providers.addDialog");
-  const groups = [
-    [t("groupLocal"), providers.filter((provider) => provider.local)],
-    [t("groupOnline"), providers.filter((provider) => !provider.local)],
-  ] as const;
-  return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("title")}
-      label={t("searchLabel")}
-      placeholder={t("searchPlaceholder")}
-      empty={
-        <span className="flex flex-col items-center gap-3">
-          {t("empty")}
-          {onCustom ? (
-            <Button
-              type="button"
-              tone="soft"
-              size="sm"
-              icon={<ServerIcon aria-hidden />}
-              onClick={onCustom}
-            >
-              {t("addByAddress")}
-            </Button>
-          ) : null}
-        </span>
-      }
     >
-      {onCustom ? (
-        <CommandGroup label={t("groupOwn")}>
-          <CommandItem
-            value="custom"
-            label={t("customLabel")}
-            keywords={[
-              "custom",
-              "own",
-              "local",
-              "server",
-              "vllm",
-              "llama.cpp",
-              "koboldcpp",
-              "tabbyapi",
-              "endpoint",
-              "proxy",
-            ]}
-            hint={t("customHint")}
-            icon={<ServerIcon aria-hidden />}
-            onSelect={onCustom}
-          >
-            {t("customLabel")}
-          </CommandItem>
-        </CommandGroup>
+      {editing ? (
+        <KeyForm
+          provider={provider}
+          connected
+          onSave={onSave}
+          onCancel={onCancel}
+        />
       ) : null}
-      {groups.map(([label, group]) =>
-        group.length ? (
-          <CommandGroup key={label} label={label}>
-            {group.map((provider) => (
-              <CommandItem
-                key={provider.id}
-                value={provider.id}
-                label={provider.label}
-                keywords={[provider.id]}
-                hint={provider.speech ? t("voicesHint") : undefined}
-                icon={
-                  <ProviderMark
-                    provider={provider.id}
-                    className="text-ui-soft"
-                  />
-                }
-                onSelect={() => onPick(provider)}
-              >
-                {provider.label}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ) : null,
-      )}
-    </CommandDialog>
+    </SettingsRow>
   );
 }
 
-type Shown =
-  | { readonly dialog: "add" | "custom" }
-  | {
-      readonly dialog: "key" | "custom" | "remove";
-      readonly provider: ProviderSummary;
-    };
-
-/**
- * Every provider with its models, and those connected. `phase` is `none` once
- * it is certain there are none, so nothing invites a first one for a moment.
- */
-export function useProviderRows() {
+export function ProviderSettings() {
   const providers = useProviders();
-  const { data: catalog, error } = useModels();
+  const { data: catalog, refreshing, refresh } = useModels();
   const decision = useDecisionModels();
   const embedding = useEmbeddingModels();
   const voice = useVoiceModels();
+  const [editing, setEditing] = useState<string>();
+  const [fresh, setFresh] = useState<string>();
+  const [removing, setRemoving] = useState<ProviderSummary>();
+  const [query, setQuery] = useState("");
+  const [pausing, setPausing] = useState(false);
+
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => setFresh(undefined), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [fresh]);
 
   const rows = useMemo(() => {
     const counts = new Map<string, Set<string>>();
@@ -312,9 +315,12 @@ export function useProviderRows() {
       ...(voice.data?.options ?? []),
     ]) {
       if (!model.available) continue;
-      const refs = counts.get(model.provider);
-      if (refs) refs.add(model.ref);
-      else counts.set(model.provider, new Set([model.ref]));
+      let refs = counts.get(model.provider);
+      if (!refs) {
+        refs = new Set();
+        counts.set(model.provider, refs);
+      }
+      refs.add(model.ref);
     }
     const statuses = new Map(
       catalog?.providers.map((entry) => [entry.provider, entry.status]),
@@ -329,200 +335,181 @@ export function useProviderRows() {
   const connected = rows.filter(
     (row) => row.provider.key !== "none" || row.models > 0,
   );
-  // A provider written by hand in openclaw.json has no row, only its models.
-  const usable = catalog?.models.some((model) => model.available);
-  const phase: "loading" | "none" | "ready" =
-    connected.length || usable || (providers.error && !providers.data)
-      ? "ready"
-      : providers.data && (catalog || error)
-        ? "none"
-        : "loading";
-  return { rows, connected, phase };
-}
-
-export function ProviderSettings() {
-  const t = useTranslations("settingsPages.providers");
-  const { list } = useFormatters();
-  const providers = useProviders();
-  const { refreshing, refresh } = useModels();
-  const { rows, connected, phase } = useProviderRows();
-  const uses = useProviderUses();
-  const [shown, setShown] = useState<Shown>();
-  const [fresh, setFresh] = useState<string>();
-  const [pausing, setPausing] = useState(false);
-
-  useEffect(() => {
-    if (!fresh) return;
-    const timer = setTimeout(() => setFresh(undefined), FRESH_MS);
-    return () => clearTimeout(timer);
-  }, [fresh]);
-
+  const needle = query.trim().toLowerCase();
   const addable = rows
     .filter((row) => !connected.includes(row))
-    .map((row) => row.provider);
-  const roomForOwn =
-    rows.filter((row) => row.provider.custom).length <
-    CUSTOM_PROVIDER_IDS.length;
-  const provider = shown && "provider" in shown ? shown.provider : undefined;
-  const close = (open: boolean) => {
-    if (!open) setShown(undefined);
-  };
+    .filter(
+      ({ provider }) =>
+        editing === provider.id ||
+        !needle ||
+        [provider.label, provider.id].some((text) =>
+          text.toLowerCase().includes(needle),
+        ),
+    );
 
-  const remove = async (gone: ProviderSummary) => {
-    setShown(undefined);
+  const save =
+    (provider: ProviderSummary) => async (connection: Connection) => {
+      await providers.saveKey({ provider: provider.id, ...connection });
+      setEditing((current) => (current === provider.id ? undefined : current));
+      setFresh(provider.id);
+    };
+
+  const remove = async (provider: ProviderSummary) => {
+    setRemoving(undefined);
     try {
-      await providers.removeKey(gone.id);
+      await providers.removeKey(provider.id);
     } catch (error) {
-      toast.error(t("removeFailed", { label: gone.label }), {
-        description: failureText(error),
-      });
+      toast.error(
+        provider.local
+          ? `Couldn't disconnect ${provider.label}`
+          : `Couldn't remove ${provider.label}'s key`,
+        { description: failureText(error) },
+      );
     }
   };
 
-  const addButton = (
-    <Button
-      tone="primary"
-      size="sm"
-      icon={<PlusIcon aria-hidden />}
-      onClick={() => setShown({ dialog: "add" })}
-    >
-      {t("addButton")}
-    </Button>
-  );
+  const loading = !providers.data && !providers.error;
 
   return (
     <SettingsSection
-      title={t("title")}
-      description={t("description")}
+      title="Providers"
+      description="Add an API key to enable a provider's models. Keys stay on this computer."
       action={
-        connected.length ? (
-          <div className="flex items-center gap-1.5">
-            <IconButton
-              label={t("refreshModels")}
-              size="sm"
-              pending={refreshing}
-              onClick={() => void refresh()}
-            >
-              <RefreshCwIcon aria-hidden />
-            </IconButton>
-            {addButton}
-          </div>
-        ) : undefined
+        <Button
+          tone="soft"
+          size="sm"
+          pending={refreshing}
+          icon={<RefreshCwIcon aria-hidden />}
+          onClick={() => void refresh()}
+        >
+          Refresh
+        </Button>
       }
     >
       {providers.error && !providers.data ? (
-        <Callout tone="danger" title={t("loadErrorTitle")}>
+        <Callout tone="danger" title="Couldn't load providers">
           {providers.error.message}
         </Callout>
-      ) : !providers.data || phase === "loading" ? (
-        <Note>{t("loading")}</Note>
-      ) : connected.length ? (
-        <SettingsGroup>
-          {connected.map((row) => (
-            <ConnectedRow
-              key={row.provider.id}
-              row={row}
-              uses={uses.get(row.provider.id)}
-              fresh={fresh === row.provider.id}
-              onEdit={() =>
-                setShown({
-                  dialog: row.provider.custom ? "custom" : "key",
-                  provider: row.provider,
-                })
-              }
-              onRemove={() =>
-                setShown({ dialog: "remove", provider: row.provider })
-              }
-            />
-          ))}
-          <li>
-            <SwitchRow
-              grouped
-              label={t("pauseOnProblem.label")}
-              hint={t("pauseOnProblem.hint")}
-              checked={providers.data.pauseOnProblem}
-              // One write at a time, so the last press is the one that stays.
-              disabled={pausing}
-              onCheckedChange={(enabled) => {
-                setPausing(true);
-                void providers
-                  .setPause(enabled)
-                  .catch((error: unknown) =>
-                    toast.error(t("pauseOnProblem.error"), {
-                      description: failureText(error),
-                    }),
-                  )
-                  .finally(() => setPausing(false));
-              }}
-            />
-          </li>
-        </SettingsGroup>
-      ) : (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-ui-line px-4 py-8 text-center">
-          <p className="text-sm text-balance text-ui-soft">
-            {phase === "none" ? t("emptyNone") : t("emptyByHand")}
-          </p>
-          {addButton}
-        </div>
-      )}
+      ) : null}
 
-      <AddProviderDialog
-        open={shown?.dialog === "add"}
-        onOpenChange={close}
-        providers={addable}
-        onPick={(picked) => setShown({ dialog: "key", provider: picked })}
-        onCustom={roomForOwn ? () => setShown({ dialog: "custom" }) : undefined}
-      />
-      <ProviderKeyDialog
-        open={shown?.dialog === "key"}
-        provider={provider}
-        onOpenChange={close}
-        onSave={async (connection) => {
-          if (!provider) return;
-          await providers.saveKey({ provider: provider.id, ...connection });
-          setFresh(provider.id);
+      <div className="flex flex-col gap-2">
+        <h3 className="text-xs font-extrabold text-ui-soft">Connected</h3>
+        {connected.length > 0 ? (
+          <SettingsGroup>
+            {connected.map((row) => (
+              <ConnectedRow
+                key={row.provider.id}
+                row={row}
+                editing={editing === row.provider.id}
+                fresh={fresh === row.provider.id}
+                onEdit={() => setEditing(row.provider.id)}
+                onCancel={() => setEditing(undefined)}
+                onSave={save(row.provider)}
+                onRemove={() => setRemoving(row.provider)}
+              />
+            ))}
+          </SettingsGroup>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-ui-line p-4">
+            <Note>{loading ? "Loading providers…" : "No providers yet."}</Note>
+          </div>
+        )}
+      </div>
+
+      {providers.data ? (
+        <SwitchRow
+          label="Pause when a provider stops"
+          hint="If a provider runs out of credit or rejects its key, time stops until you resume, instead of characters failing their turns."
+          checked={providers.data.pauseOnProblem}
+          // One write at a time, so the last press is the one that stays.
+          disabled={pausing}
+          onCheckedChange={(enabled) => {
+            setPausing(true);
+            void providers
+              .setPause(enabled)
+              .catch((error: unknown) =>
+                toast.error("Couldn't change this", {
+                  description: failureText(error),
+                }),
+              )
+              .finally(() => setPausing(false));
+          }}
+        />
+      ) : null}
+
+      {rows.length > connected.length ? (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold text-ui-soft">
+              Add a provider
+            </h3>
+            <SearchInput
+              aria-label="Search providers"
+              placeholder="Search providers"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-9 flex-none sm:w-56"
+            />
+          </div>
+          {addable.length > 0 ? (
+            <SettingsGroup>
+              {addable.map(({ provider }) => {
+                const isEditing = editing === provider.id;
+                return (
+                  <SettingsRow
+                    key={provider.id}
+                    title={provider.label}
+                    action={
+                      isEditing ? null : (
+                        <Button
+                          tone="soft"
+                          size="sm"
+                          onClick={() => setEditing(provider.id)}
+                        >
+                          Add key
+                        </Button>
+                      )
+                    }
+                  >
+                    {isEditing ? (
+                      <KeyForm
+                        provider={provider}
+                        onSave={save(provider)}
+                        onCancel={() => setEditing(undefined)}
+                      />
+                    ) : null}
+                  </SettingsRow>
+                );
+              })}
+            </SettingsGroup>
+          ) : (
+            <Note>{`No provider matches "${query.trim()}".`}</Note>
+          )}
+        </div>
+      ) : null}
+
+      <AlertDialog
+        open={removing !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(undefined);
         }}
-      />
-      <CustomProviderDialog
-        open={shown?.dialog === "custom"}
-        provider={provider}
-        onOpenChange={close}
-        onLookUp={lookUpModels}
-        onSave={async (payload) => {
-          setFresh((await providers.saveCustom(payload)).id);
-        }}
-      />
-      <AlertDialog open={shown?.dialog === "remove"} onOpenChange={close}>
+      >
         <AlertPanel
           danger
           title={
-            provider
-              ? t("removeDialog.title", { label: provider.label })
-              : t("removeDialog.titleFallback")
+            !removing
+              ? "Remove key?"
+              : removing.local
+                ? `Disconnect ${removing.label}?`
+                : `Remove ${removing.label}'s key?`
           }
-          description={
-            provider
-              ? removalNote(
-                  uses.get(provider.id),
-                  provider.custom !== undefined,
-                  {
-                    removalRuns: (names) =>
-                      t("uses.removalRuns", { uses: names }),
-                    removalRunsOwn: (names) =>
-                      t("uses.removalRunsOwn", { uses: names }),
-                    removalUnused: t("uses.removalUnused"),
-                    removalUnusedOwn: t("uses.removalUnusedOwn"),
-                    list,
-                  },
-                )
-              : ""
-          }
+          description="Characters using its models will stop working until another key or model is picked."
           agentConfirm={
-            provider
-              ? t("removeDialog.agentConfirm", { label: provider.label })
-              : t("removeDialog.agentConfirmFallback")
+            removing
+              ? `Removes ${removing.label}'s key from OpenClaw`
+              : "Removes the provider key"
           }
-          onConfirm={() => provider && void remove(provider)}
+          onConfirm={() => removing && void remove(removing)}
         />
       </AlertDialog>
     </SettingsSection>

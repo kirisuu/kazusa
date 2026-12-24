@@ -10,13 +10,12 @@ import {
 import type { CharacterSummary } from "@kazusa/client";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useMemo } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { useSimNow } from "@/hooks/use-clock";
 import { useSelection } from "@/hooks/use-selection";
 import { useOffstage } from "@/hooks/use-stage";
-import { useFormatters } from "@/lib/i18n/format";
 import { useLiveStore } from "@/lib/live/state";
+import { formatSimDuration } from "@/lib/time/sim";
 import { ListRow } from "@/ui/list";
 import { useOccupancy, usePlaces, usePlayer } from "@/hooks/use-location";
 import { useBackdrop } from "@/hooks/use-scene";
@@ -69,7 +68,6 @@ export function PlaceDetail({
   id: string;
   onClose?: () => void;
 }) {
-  const t = useTranslations("places");
   const places = usePlaces();
   const player = usePlayer();
   const [, setParams] = useQueryStates({
@@ -85,8 +83,9 @@ export function PlaceDetail({
   const place = places?.byId.get(id);
   const picture = useBackdrop(id)?.url;
 
-  if (!places) return <Note inset="panel">{t("loading")}</Note>;
-  if (!place) return <Note inset="panel">{t("notFound", { id })}</Note>;
+  if (!places) return <Note inset="panel">Loading places…</Note>;
+  if (!place)
+    return <Note inset="panel">{`No place called "${id}" on this map.`}</Note>;
 
   const path = ancestors(places, place.id).reverse();
   const nameOf = (pid: string) => placeName(places, pid);
@@ -112,7 +111,7 @@ export function PlaceDetail({
         eyebrow={
           path.length ? (
             <nav
-              aria-label={t("breadcrumbLabel")}
+              aria-label="Inside"
               className="flex min-w-0 items-center gap-1 overflow-hidden text-xs whitespace-nowrap text-ui-soft"
             >
               {long ? (
@@ -150,11 +149,11 @@ export function PlaceDetail({
         onClose={onClose}
       />
 
-      <DetailActions label={t("actionsFor", { name: place.name })}>
+      <DetailActions label={`Actions for ${place.name}`}>
         {here ? (
           <span className="inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-bold text-ui-primary inset-ring-[1.5px] inset-ring-ui-primary [&_svg]:size-4">
             <MapPinCheckIcon aria-hidden />
-            {t("hereBadge")}
+            {"You're here"}
           </span>
         ) : player.live ? (
           <Button
@@ -163,7 +162,7 @@ export function PlaceDetail({
             disabled={!player.moveTo}
             onClick={() => player.moveTo?.(place.id)}
           >
-            {t("goHere")}
+            Go here
           </Button>
         ) : null}
         <Button
@@ -182,7 +181,7 @@ export function PlaceDetail({
             askToShowOnMap();
           }}
         >
-          {t("onTheMap")}
+          On the map
         </Button>
         {resolved.wiki === "live" ? (
           <DetailActionsEnd>
@@ -190,8 +189,8 @@ export function PlaceDetail({
               <MenuTrigger
                 render={
                   <IconButton
-                    label={t("moreFor", { name: place.name })}
-                    title={t("more")}
+                    label={`More for ${place.name}`}
+                    title="More"
                     tone="soft"
                     size="md"
                   />
@@ -204,7 +203,7 @@ export function PlaceDetail({
                   icon={<BookOpenIcon aria-hidden />}
                   onSelect={() => void setParams(wikiPatch(place.id))}
                 >
-                  {t("wikiPage")}
+                  Wiki page
                 </MenuItem>
               </MenuContent>
             </Menu>
@@ -220,10 +219,7 @@ export function PlaceDetail({
 
       <PlacePeopleSections placeId={place.id} />
 
-      <DetailSection
-        title={t("sections.gettingAround")}
-        meta={ways || undefined}
-      >
+      <DetailSection title="Getting around" meta={ways || undefined}>
         <PlaceWays id={place.id} />
       </DetailSection>
     </Detail>
@@ -236,8 +232,6 @@ export function PlaceDetail({
  * and who is on the way here.
  */
 function PlacePeopleSections({ placeId }: { placeId: string }) {
-  const t = useTranslations("places");
-  const fmt = useFormatters();
   const places = usePlaces();
   const { characters, byId } = useCharacters();
   const [selection, select] = useSelection();
@@ -272,10 +266,7 @@ function PlacePeopleSections({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <DetailSection
-        title={t("sections.hereNow")}
-        meta={people.length || undefined}
-      >
+      <DetailSection title="Here now" meta={people.length || undefined}>
         {people.length ? (
           <div className="-mx-1">
             <PlacePeople
@@ -286,11 +277,13 @@ function PlacePeopleSections({ placeId }: { placeId: string }) {
             />
           </div>
         ) : (
-          <p className="text-[0.8125rem] text-ui-soft">{t("nobodyHere")}</p>
+          <p className="text-[0.8125rem] text-ui-soft">
+            Nobody is standing here.
+          </p>
         )}
       </DetailSection>
       {inside.length ? (
-        <DetailSection title={t("sections.inside")}>
+        <DetailSection title="Inside">
           <ul className="-mx-1 flex flex-col">
             {inside.map(({ id, count }) => (
               <li key={id}>
@@ -309,7 +302,7 @@ function PlacePeopleSections({ placeId }: { placeId: string }) {
         </DetailSection>
       ) : null}
       {arriving.length ? (
-        <DetailSection title={t("sections.onTheWay")} meta={arriving.length}>
+        <DetailSection title="On the way here" meta={arriving.length}>
           <ul className="-mx-1 flex flex-col">
             {arriving.map(({ id, arriveAt }) => {
               const c = byId.get(id);
@@ -329,9 +322,7 @@ function PlacePeopleSections({ placeId }: { placeId: string }) {
                     title={c.name}
                     trailing={
                       <span className="text-xs font-semibold text-ui-soft tabular-nums">
-                        {t("arrivingIn", {
-                          duration: fmt.duration(Math.max(0, arriveAt - now)),
-                        })}
+                        {`in ${formatSimDuration(Math.max(0, arriveAt - now))}`}
                       </span>
                     }
                   />

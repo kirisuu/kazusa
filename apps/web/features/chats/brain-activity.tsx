@@ -11,7 +11,6 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { formatCost, formatTokens } from "@/lib/format";
 import type { BrainActivity, ToolStep } from "@/lib/source/brain/activity";
 import { Button } from "@/ui/button";
@@ -20,16 +19,13 @@ import { Trace, TraceBlock, TraceFold, TraceLine } from "@/ui/trace";
 /** A long job can make hundreds of calls; the chat should stay readable. */
 const SHOWN_CALLS = 6;
 
-function usageDetail(
-  usage: BrainUsage,
-  t: ReturnType<typeof useTranslations<"chats.brain">>,
-): string {
+function usageDetail(usage: BrainUsage): string {
   return [
-    t("usage.input", { count: usage.input }),
-    t("usage.output", { count: usage.output }),
-    usage.cacheRead > 0 && t("usage.cached", { count: usage.cacheRead }),
-    usage.cacheWrite > 0 && t("usage.cacheWrite", { count: usage.cacheWrite }),
-    usage.reasoning && t("usage.reasoning", { count: usage.reasoning }),
+    `${usage.input.toLocaleString()} in`,
+    `${usage.output.toLocaleString()} out`,
+    usage.cacheRead > 0 && `${usage.cacheRead.toLocaleString()} cached`,
+    usage.cacheWrite > 0 && `${usage.cacheWrite.toLocaleString()} cache write`,
+    usage.reasoning && `${usage.reasoning.toLocaleString()} reasoning`,
     usage.cost !== undefined && formatCost(usage.cost),
   ]
     .filter(Boolean)
@@ -44,7 +40,6 @@ export function BrainActivityRows({
   activity: BrainActivity;
   running: boolean;
 }) {
-  const t = useTranslations("chats.brain");
   const [expanded, setExpanded] = useState(false);
   const hidden = expanded ? 0 : activity.calls.length - SHOWN_CALLS;
   const calls = hidden > 0 ? activity.calls.slice(hidden) : activity.calls;
@@ -57,7 +52,7 @@ export function BrainActivityRows({
           className="w-fit"
           onClick={() => setExpanded(true)}
         >
-          {t("showEarlierCalls", { count: hidden })}
+          {`Show ${hidden} earlier model ${hidden === 1 ? "call" : "calls"}`}
         </Button>
       ) : null}
       <Trace>
@@ -71,7 +66,6 @@ export function BrainActivityRows({
 
 /** The system admin is working: often for a long time before saying anything. */
 export function BrainThinking() {
-  const t = useTranslations("chats.brain");
   return (
     <div className="ps-10">
       <TraceLine
@@ -81,7 +75,7 @@ export function BrainThinking() {
             className="motion-safe:animate-ui-spin"
           />
         }
-        title={t("thinking")}
+        title="Thinking"
         status="running"
       />
     </div>
@@ -95,18 +89,17 @@ export function CallSteps({
   call: BrainCall;
   running: boolean;
 }) {
-  const t = useTranslations("chats.brain");
   return (
     <>
       <TraceLine
         icon={<SparklesIcon aria-hidden />}
-        title={call.model ?? t("modelCall")}
+        title={call.model ?? "Model call"}
         detail={
           call.usage
-            ? t("tokens", { count: formatTokens(call.usage.total) })
-            : t("noUsage")
+            ? `${formatTokens(call.usage.total)} tokens`
+            : "No usage reported"
         }
-        hint={call.usage ? usageDetail(call.usage, t) : undefined}
+        hint={call.usage ? usageDetail(call.usage) : undefined}
       />
       {call.steps.map((step, index) => {
         if (step.type === "tool")
@@ -119,10 +112,7 @@ export function CallSteps({
               key={index}
               defaultOpen
               line={
-                <TraceLine
-                  icon={<BrainIcon aria-hidden />}
-                  title={t("thought")}
-                />
+                <TraceLine icon={<BrainIcon aria-hidden />} title="Thought" />
               }
             >
               <p className="whitespace-pre-wrap italic">{step.text}</p>
@@ -156,7 +146,6 @@ export function CallSteps({
 
 /** One tool call: its status at a glance, then what went in and came back. */
 function ToolStepRow({ step, running }: { step: ToolStep; running: boolean }) {
-  const t = useTranslations("chats.brain");
   const answered = step.result !== undefined;
   const status = step.isError
     ? "error"
@@ -177,15 +166,17 @@ function ToolStepRow({ step, running }: { step: ToolStep; running: boolean }) {
       line={<TraceLine icon={icon} title={step.name} status={status} />}
     >
       <div className="flex flex-col gap-2">
-        <TraceBlock label={t("tool.input")} text={step.input} />
+        <TraceBlock label="Input" text={step.input} />
         {answered ? (
           <TraceBlock
-            label={step.isError ? t("tool.error") : t("tool.result")}
+            label={step.isError ? "Error" : "Result"}
             text={step.result ?? ""}
           />
         ) : running ? null : (
           // The transcript can miss a result for a call that did run.
-          <p className="text-xs">{t("tool.noResult")}</p>
+          <p className="text-xs">
+            No result recorded. The call may still have run.
+          </p>
         )}
       </div>
     </TraceFold>

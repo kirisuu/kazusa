@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { ArrowDownToLineIcon, ArrowUpToLineIcon } from "lucide-react";
-import { useTranslations } from "use-intl";
 import { Button } from "@/ui/button";
 import {
   dragEdge,
@@ -103,7 +102,6 @@ export function ScreenshotFrame({
   excluded: ReadonlySet<string>;
   onChange: (range: ShotRange) => void;
 }) {
-  const t = useTranslations("chats.screenshot");
   const frame = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{
     top: number;
@@ -272,7 +270,7 @@ export function ScreenshotFrame({
           className="pointer-events-none absolute -inset-x-2 z-10 grid place-items-center"
         >
           <span className="rounded-full bg-ui-surface px-2.5 py-0.5 text-xs font-bold text-ui-soft shadow-ui">
-            {t("leftOut")}
+            Left out
           </span>
         </div>
       ))}
@@ -302,7 +300,9 @@ export function ScreenshotFrame({
             key={edge}
             data-edge={edge}
             aria-label={
-              edge === "start" ? t("topHandleLabel") : t("bottomHandleLabel")
+              edge === "start"
+                ? "Top of the screenshot. Arrow keys move it a message."
+                : "Bottom of the screenshot. Arrow keys move it a message."
             }
             onPointerDown={(event) => startDrag(edge, event)}
             onKeyDown={(event) => nudge(edge, event)}
@@ -381,7 +381,6 @@ export function ScreenshotReach({
   range: ShotRange;
   onChange: (range: ShotRange) => void;
 }) {
-  const t = useTranslations("chats.screenshot");
   const anchor = useRef<HTMLDivElement>(null);
   const [onScreen, setOnScreen] = useState<ShotRange | undefined>();
 
@@ -438,7 +437,7 @@ export function ScreenshotReach({
           onClick={() => onChange({ start: up, end: range.end })}
           className={cx(reach, "top-3")}
         >
-          {t("selectUpToHere")}
+          Select up to here
         </Button>
       ) : null}
       {down !== undefined ? (
@@ -448,7 +447,7 @@ export function ScreenshotReach({
           onClick={() => onChange({ start: range.start, end: down })}
           className={cx(reach, "bottom-22")}
         >
-          {t("selectUpToHere")}
+          Select up to here
         </Button>
       ) : null}
     </div>
@@ -469,28 +468,26 @@ export function ScreenshotBar({
   onCancel: () => void;
   onCreate: () => void;
 }) {
-  const t = useTranslations("chats.screenshot");
-  const ui = useTranslations("ui");
   return (
     <div
       role="toolbar"
-      aria-label={t("toolbarLabel")}
+      aria-label="Screenshot"
       className="absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-md items-center gap-2 rounded-full ui-raised py-1.5 ps-5 pe-1.5 motion-safe:animate-ui-enter sm:bottom-5"
     >
       <div className="flex min-w-0 flex-1 flex-col" aria-live="polite">
         <span className="text-sm font-bold tabular-nums">
-          {t("messageCount", { count })}
+          {count === 1 ? "1 message" : `${count} messages`}
         </span>
         <span className="text-xs leading-tight text-ui-soft">
-          <span className="pointer-coarse:hidden">{t("hintPointer")}</span>
-          <span className="pointer-fine:hidden">{t("hintTouch")}</span>
+          <span className="pointer-coarse:hidden">Click to add or remove</span>
+          <span className="pointer-fine:hidden">Tap to add or remove</span>
         </span>
       </div>
       <Button tone="ghost" onClick={onCancel}>
-        {ui("cancel")}
+        Cancel
       </Button>
       <Button tone="primary" onClick={onCreate} disabled={count === 0}>
-        {t("createImage")}
+        Create image
       </Button>
     </div>
   );

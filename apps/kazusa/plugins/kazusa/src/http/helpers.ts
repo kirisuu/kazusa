@@ -12,7 +12,6 @@ import {
   type Role,
 } from "@kazusa/client";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/core";
-import { prettifyError, ZodError } from "zod";
 import { readJsonBodyWithLimit } from "openclaw/plugin-sdk/webhook-request-guards";
 
 /**
@@ -199,14 +198,7 @@ export function createRouteRegistrar(
               error instanceof Error && error.name === "WatchingError"
                 ? 409
                 : 400,
-              {
-                error:
-                  error instanceof ZodError
-                    ? prettifyError(error)
-                    : error instanceof Error
-                      ? error.message
-                      : String(error),
-              },
+              { error: error instanceof Error ? error.message : String(error) },
             );
         }
         return true;

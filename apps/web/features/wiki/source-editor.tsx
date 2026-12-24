@@ -3,7 +3,6 @@
 import type { WikiKind, WikiSourceResponse } from "@kazusa/client";
 import { FileTextIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { useSaveWikiPage, useWikiList, useWikiSource } from "@/hooks/use-wiki";
 import { WikiConflictError } from "@/lib/source/wiki/http";
@@ -17,12 +16,10 @@ import { firstDraft } from "./new-page-dialog";
 import type { WikiSide } from "./search-params";
 
 /** What saving does, under the text. */
-function useSavingWords(side: WikiSide, owner?: string): string {
-  const t = useTranslations("wiki");
-  if (side === "world") return t("sourceEditor.worldSavingNote");
-  return owner
-    ? t("sourceEditor.ownerSavingNote", { owner })
-    : t("sourceEditor.theirSavingNote");
+export function savingWords(side: WikiSide, owner?: string): string {
+  return side === "world"
+    ? "Dated events go under ## History."
+    : `${owner ?? "They"} may rewrite this in their sleep.`;
 }
 
 /**
@@ -56,8 +53,6 @@ export function SourceEditor({
   }) => React.ReactNode;
   onDone: (saved?: WikiSourceResponse) => void;
 }) {
-  const t = useTranslations("wiki");
-  const savingNote = useSavingWords(side, owner);
   const source = useWikiSource(id, agent, kind);
   const [opened, setOpened] = useState<WikiSourceResponse>();
   useEffect(() => {
@@ -95,15 +90,13 @@ export function SourceEditor({
         ...(overwrite ? {} : { base: opened.hash }),
       });
       toast.success(
-        saved.id !== id
-          ? t("sourceEditor.savedRenamedToast", { id: saved.id })
-          : t("editor.savedToast", { name }),
+        saved.id !== id ? `Saved, and renamed to ${saved.id}` : `Saved ${name}`,
       );
       onDone(saved);
     } catch (failure) {
       if (failure instanceof WikiConflictError) setConflict(true);
       else
-        toast.error(t("editor.saveErrorToast"), {
+        toast.error("Couldn't save the page", {
           description: failureText(failure),
         });
     } finally {
@@ -116,7 +109,7 @@ export function SourceEditor({
       {conflict ? (
         <Callout
           tone="danger"
-          title={t("editor.conflictStatus")}
+          title="Changed since you opened it"
           action={
             <Button
               tone="soft"
@@ -124,33 +117,29 @@ export function SourceEditor({
               pending={saving}
               onClick={() => void submit(true)}
             >
-              {t("sourceEditor.saveAnyway")}
+              Save mine anyway
             </Button>
           }
         >
-          {t("sourceEditor.conflictBody")}
+          Load the new version to start again from it, or save yours over it.
         </Callout>
       ) : null}
       <div className="flex items-center gap-2 text-xs font-semibold text-ui-soft">
         <FileTextIcon aria-hidden className="size-3.5" />
         <span className="text-ui-ink">
-          {side === "own"
-            ? owner
-              ? t("actions.ownerWiki", { owner })
-              : t("actions.theirWiki")
-            : t("actions.worldWiki")}
+          {side === "own" ? `${owner ?? "Their"}'s wiki` : "World Wiki"}
         </span>
         <span className="min-w-0 truncate font-[ui-monospace,monospace]">
           {opened.path}
         </span>
         {opened.exists ? null : (
           <span className="rounded-full bg-ui-accent-tint px-2 py-px text-ui-accent-ink">
-            {t("sourceEditor.newPageBadge")}
+            New page
           </span>
         )}
       </div>
       <LinkField
-        aria-label={t("sourceEditor.markdownLabel", { name })}
+        aria-label={`Markdown of ${name}`}
         value={text}
         pages={list?.pages ?? []}
         mono
@@ -160,7 +149,9 @@ export function SourceEditor({
         onChange={setDraft}
         onSubmit={() => dirty && !saving && void submit()}
       />
-      <p className="text-xs leading-normal text-ui-soft">{savingNote}</p>
+      <p className="text-xs leading-normal text-ui-soft">
+        {savingWords(side, owner)}
+      </p>
       {bar({
         dirty,
         saving,

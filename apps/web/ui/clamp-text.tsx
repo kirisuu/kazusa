@@ -9,7 +9,6 @@ import {
 } from "react";
 import { TextButton } from "./button";
 import { cx } from "./cx";
-import { useUiLabels } from "./labels";
 
 const LINES = {
   1: "line-clamp-1",
@@ -32,7 +31,6 @@ export function ClampText({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const labels = useUiLabels();
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
 
@@ -74,7 +72,7 @@ export function ClampText({
           onClick={() => setOpen((was) => !was)}
           className="sr-only text-xs font-bold text-ui-primary focus-visible:not-sr-only focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ui-primary"
         >
-          {open ? labels.showLess : labels.showAll}
+          {open ? "Show less" : "Show all"}
         </TextButton>
       ) : null}
     </div>

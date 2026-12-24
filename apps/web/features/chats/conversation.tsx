@@ -3,7 +3,6 @@
 import type { BrainTurn } from "@kazusa/client";
 import { EyeIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import { useAccess } from "@/hooks/use-access";
 import { useBrainTrace } from "@/hooks/use-brain";
 import { useCharacterStatus } from "@/hooks/use-characters";
@@ -52,7 +51,6 @@ export function Conversation({
   onSent: (chat: Chat) => void;
   onTalkInPerson: (id: string) => void;
 }) {
-  const t = useTranslations("chats.conversation");
   const { world } = useSources();
   const typists = useTyping(chat.id);
   const resolve = useParticipantResolver();
@@ -125,7 +123,7 @@ export function Conversation({
         />
         <ReplyBox
           {...reply}
-          placeholder={t("messagePlaceholder", { name: chat.name })}
+          placeholder={`Message ${chat.name}`}
           className="mx-auto max-w-3xl"
         />
       </div>
@@ -138,7 +136,6 @@ export function Conversation({
  * that passes for taking part, and a note that nobody in it can tell.
  */
 export function ObservedConversation({ chat }: { chat: ChatInfo }) {
-  const t = useTranslations("chats.conversation");
   const { player } = useSources();
   const messages = useObservedMessages(chat.id);
   const resolve = useParticipantResolver();
@@ -149,7 +146,7 @@ export function ObservedConversation({ chat }: { chat: ChatInfo }) {
 
   return (
     <section
-      aria-label={t("observingLabel", { name: chat.name })}
+      aria-label={`${chat.name}, observing`}
       className="flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <ConversationHeader chat={chat} userId={player.id} typists={typists} />
@@ -181,7 +178,6 @@ export function ObservingNote({
   visitor: boolean;
   className?: string;
 }) {
-  const t = useTranslations("chats.conversation");
   return (
     <footer
       className={
@@ -190,14 +186,18 @@ export function ObservingNote({
       }
     >
       <EyeIcon aria-hidden className="size-3.5 shrink-0" />
-      <span>{ended ? t("observingEnded") : t("observingReadOnly")}</span>
+      <span>
+        {ended
+          ? "Observing a conversation that has ended."
+          : "Observing, read-only. Nobody here can tell."}
+      </span>
       {visitor ? (
         <button
           type="button"
           className="font-bold text-ui-primary hover:underline"
           onClick={() => openVisitorWelcome()}
         >
-          {t("observingCreateWorld")}
+          Talk to them in a world of your own
         </button>
       ) : null}
     </footer>

@@ -4,7 +4,6 @@ import type { CharacterSummary } from "@kazusa/client";
 import { MapPinIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
-import { useTranslations } from "use-intl";
 import { useCharacters } from "@/hooks/use-characters";
 import { usePlayer } from "@/hooks/use-location";
 import { useSelection } from "@/hooks/use-selection";
@@ -13,6 +12,7 @@ import { matchesQuery } from "@/lib/state/grouping";
 import { useWatchlist } from "@/lib/state/preferences-store";
 import { Button } from "@/ui/button";
 import { EmptySeats } from "@/ui/empty-seats";
+import { NO_FAVORITES } from "../characters/favorites";
 import { SearchInput } from "@/ui/input";
 import { ListPane, ListPaneScroll } from "@/ui/list";
 import { Note } from "@/ui/note";
@@ -44,7 +44,6 @@ interface Place {
  * search finds people, places and what was last said.
  */
 export function WhosWhere({ onNavigated }: { onNavigated?: () => void }) {
-  const t = useTranslations("world.whosWhere");
   const { rooms, travelers, unplaced, isLoading, error } = useWorldNow();
   const [params, setParams] = useQueryStates({
     "world.in": worldParsers["world.in"],
@@ -119,7 +118,7 @@ export function WhosWhere({ onNavigated }: { onNavigated?: () => void }) {
       : [
           {
             key: "traveling",
-            title: t("groups.traveling"),
+            title: "On the way",
             here: false,
             talks: [],
             people: travelers.filter(keepPerson),
@@ -131,7 +130,7 @@ export function WhosWhere({ onNavigated }: { onNavigated?: () => void }) {
       : [
           {
             key: "unplaced",
-            title: t("groups.unplaced"),
+            title: "Somewhere",
             here: false,
             talks: [],
             people: unplaced.filter(keepPerson),
@@ -158,15 +157,15 @@ export function WhosWhere({ onNavigated }: { onNavigated?: () => void }) {
     <ListPane
       head={
         <SearchInput
-          aria-label={t("searchLabel")}
-          placeholder={t("searchPlaceholder")}
+          aria-label="Search people, places and talk"
+          placeholder="Search people and places"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       }
     >
       <Segmented<Show>
-        aria-label={t("filter.label")}
+        aria-label="Show"
         stretch
         value={show}
         onValueChange={(next) =>
@@ -174,50 +173,51 @@ export function WhosWhere({ onNavigated }: { onNavigated?: () => void }) {
         }
         className="mb-3"
       >
-        <SegmentedItem value="all">{t("filter.all")}</SegmentedItem>
+        <SegmentedItem value="all">All</SegmentedItem>
         <SegmentedItem value="talking">
-          {t("filter.talking")}
+          Talking
           {talkCount ? (
             <span className="ms-1.5 text-xs tabular-nums opacity-70">
               {talkCount}
             </span>
           ) : null}
         </SegmentedItem>
-        <SegmentedItem value="favorites">{t("filter.favorites")}</SegmentedItem>
+        <SegmentedItem value="favorites">Favorites</SegmentedItem>
       </Segmented>
       <ListPaneScroll>
         {error || isLoading ? (
-          <Note inset="list">{error ? t("error") : t("loading")}</Note>
+          <Note inset="list">
+            {error ? "Couldn't load who's here." : "Loading who's here…"}
+          </Note>
         ) : places.length === 0 ? (
           q ? (
-            <Note inset="list">{t("empty.noMatches", { query })}</Note>
+            <Note inset="list">{`Nothing matches “${query}”.`}</Note>
           ) : talking ? (
             <EmptySeats
-              title={t("empty.allQuietTitle")}
+              title="All quiet"
               action={
                 <Button
                   tone="soft"
                   size="sm"
                   onClick={() => void setParams({ "world.show": null })}
                 >
-                  {t("empty.seeEveryone")}
+                  See everyone
                 </Button>
               }
             >
-              {t("empty.allQuietDescription")}
+              Nobody is talking face to face right now. Talks show up here as
+              people start one.
             </EmptySeats>
           ) : favorites ? (
             favorite.size ? (
-              <EmptySeats title={t("empty.noFavoritesAroundTitle")}>
-                {t("empty.noFavoritesAroundDescription")}
+              <EmptySeats title="No favorites around">
+                Nobody you&apos;ve favorited is active right now.
               </EmptySeats>
             ) : (
-              <EmptySeats title={t("empty.noFavoritesYetTitle")}>
-                {t("empty.noFavoritesYetDescription")}
-              </EmptySeats>
+              <EmptySeats title="No favorites yet">{NO_FAVORITES}</EmptySeats>
             )
           ) : (
-            <Note inset="list">{t("empty.nobodyActive")}</Note>
+            <Note inset="list">Nobody is active yet.</Note>
           )
         ) : (
           places.map((place) => (
@@ -260,12 +260,11 @@ function PlaceHeading({
   place: Place;
   onOpen?: () => void;
 }) {
-  const t = useTranslations("world.whosWhere");
   const inner = (
     <>
       {place.here ? (
         <MapPinIcon
-          aria-label={t("youAreHere")}
+          aria-label="You're here"
           className="size-3.5 shrink-0 self-center text-ui-accent-ink"
         />
       ) : null}

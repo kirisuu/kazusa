@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import type { WikiListItem, WikiPageForm } from "@kazusa/client";
 import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { render } from "@/lib/i18n/testing";
 import { createAgent } from "@/ui/agent";
 import { PageEditor } from "./page-editor";
 

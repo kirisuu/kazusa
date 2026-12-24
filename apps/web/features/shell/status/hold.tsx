@@ -3,7 +3,6 @@
 import type { ClockHold } from "@kazusa/client";
 import { ChevronUpIcon, CirclePauseIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useClockAnchor } from "@/hooks/use-clock";
@@ -29,13 +28,18 @@ export function useHold(): ClockHold | undefined {
 
 /** The line that says what stopped, with the provider's own name. */
 export function useHoldTitle(hold: ClockHold | undefined): string {
-  const t = useTranslations("shell.status.hold");
   const label = useProviderLabel()(hold?.provider ?? "");
   if (!hold) return "";
   return hold.problem === "credit"
-    ? t("creditTitle", { provider: label })
-    : t("keyTitle", { provider: label });
+    ? `${label} is out of credit`
+    : `${label} rejected its key`;
 }
+
+const WHAT_TO_DO: Record<ClockHold["problem"], string> = {
+  credit:
+    "Time stopped so characters don't fail their turns. Add credit or raise the key's limit, then resume time.",
+  key: "Time stopped so characters don't fail their turns. Check the key under Models, then resume time.",
+};
 
 /** What happened and where it's fixed: the popover's and the phone's. */
 export function HoldNotice({
@@ -45,11 +49,10 @@ export function HoldNotice({
   hold: ClockHold;
   onOpen?: () => void;
 }) {
-  const t = useTranslations("shell.status.hold");
   const openSettings = useOpenSettings();
   return (
     <>
-      <PopoverText>{t(`whatToDo.${hold.problem}`)}</PopoverText>
+      <PopoverText>{WHAT_TO_DO[hold.problem]}</PopoverText>
       <Button
         tone="soft"
         size="sm"
@@ -59,7 +62,7 @@ export function HoldNotice({
           openSettings("models");
         }}
       >
-        {t("openModels")}
+        Open Models
       </Button>
     </>
   );
@@ -80,7 +83,6 @@ const useDismissedHold = create<{
  * or time runs again: the owner may be looking anywhere.
  */
 function useHoldToast(hold: ClockHold | undefined, title: string) {
-  const t = useTranslations("shell.status.hold");
   const desktop = useMediaQuery("(min-width: 768px)");
   // Raised once, so only when the provider's own name is there to put in it.
   const named = useProvidersLoaded();
@@ -110,10 +112,10 @@ function useHoldToast(hold: ClockHold | undefined, title: string) {
     const at = hold.at;
     toast.error(title, {
       id,
-      description: t(`whatToDo.${hold.problem}`),
+      description: WHAT_TO_DO[hold.problem],
       duration: Infinity,
       action: {
-        label: t("openModels"),
+        label: "Open Models",
         onAction: () => {
           dismiss(at);
           openRef.current();
@@ -121,7 +123,7 @@ function useHoldToast(hold: ClockHold | undefined, title: string) {
       },
       onDismiss: () => dismiss(at),
     });
-  }, [hold, title, desktop, named, dismissed, dismiss, t]);
+  }, [hold, title, desktop, named, dismissed, dismiss]);
 }
 
 /**
@@ -129,7 +131,6 @@ function useHoldToast(hold: ClockHold | undefined, title: string) {
  * the failed turns beside it, for the owner, until time runs again.
  */
 export function HoldItem() {
-  const t = useTranslations("shell.status.hold");
   const hold = useHold();
   const title = useHoldTitle(hold);
   const [open, setOpen] = useState(false);
@@ -139,7 +140,7 @@ export function HoldItem() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger className={STATUS_DANGER}>
         <CirclePauseIcon aria-hidden />
-        {hold.problem === "credit" ? t("badgeCredit") : t("badgeKey")}
+        {hold.problem === "credit" ? "Out of credit" : "Key rejected"}
         <ChevronUpIcon aria-hidden />
       </PopoverTrigger>
       <PopoverContent

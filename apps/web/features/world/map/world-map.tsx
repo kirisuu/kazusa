@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import { useSWRConfig } from "swr";
 import { useAccess } from "@/hooks/use-access";
@@ -88,6 +87,7 @@ import {
   buildPlaceIndex,
   placeName,
   connectionsOf,
+  describeWay,
   placesOnPlane,
   planesOf,
   positionAt,
@@ -98,10 +98,10 @@ import {
   isLocationsKey,
   savePlaceEdit,
 } from "@/lib/source/location/http";
-import { useFormatters } from "@/lib/i18n/format";
 import { serializeEntityRef } from "@/lib/state/entity-ref";
 import { useWatchlist } from "@/lib/state/preferences-store";
 import { markQuietSelection } from "@/lib/state/ui-store";
+import { formatSimDuration } from "@/lib/time/sim";
 import {
   Canvas,
   useCanvasCamera,
@@ -118,7 +118,7 @@ import {
   RoadDraft,
   RoadHandle,
   RoadHits,
-  useEditLabels,
+  editLabel,
 } from "./map-editor";
 import { MapEditCard, type MapEditActions } from "./map-edit-card";
 import {
@@ -142,6 +142,8 @@ import { useNameWidth } from "./measure";
 import { trackPointer } from "./track-pointer";
 import { useLingering } from "./use-lingering";
 import { together, useTalks } from "../talks";
+
+const zoomMessage = (zoom: number) => `Map at ${Math.round(zoom * 100)}%`;
 
 /** Faces drawn at a place before the rest become "+N". */
 const SHOWN_PEOPLE = 4;
@@ -193,20 +195,6 @@ export function WorldMap({
   /** Fly here when it changes, and start here. */
   focusPlaceId: string | undefined;
 }) {
-  const t = useTranslations("world.map");
-  const fmt = useFormatters();
-  const editLabel = useEditLabels();
-  const zoomMessage = useCallback(
-    (zoom: number) => t("zoomMessage", { percent: Math.round(zoom * 100) }),
-    [t],
-  );
-  const formatWay = useCallback(
-    (way: { by: string; minutes: number }) =>
-      way.by === "walk"
-        ? t("road.onFoot", { minutes: Math.round(way.minutes) })
-        : t("road.byMode", { minutes: Math.round(way.minutes), by: way.by }),
-    [t],
-  );
   const camera = useCanvasCamera();
 
   const { byId } = useCharacters();
@@ -809,21 +797,10 @@ export function WorldMap({
     places,
     served,
     roadIndex,
-    editLabel,
-    t,
   });
   // After commit, so a gesture starts from the markers on screen.
   useLayoutEffect(() => {
-    latest.current = {
-      geometry,
-      committed,
-      world,
-      places,
-      served,
-      roadIndex,
-      editLabel,
-      t,
-    };
+    latest.current = { geometry, committed, world, places, served, roadIndex };
   });
   // The gesture under way, so a second finger can't start another and Escape
   // or Cancel can end it.
@@ -903,9 +880,7 @@ export function WorldMap({
                 ? {
                     left: at.left,
                     top: at.top,
-                    text: latest.current.t("editor.dropInto", {
-                      area: placeName(latest.current.world, into),
-                    }),
+                    text: `Into ${placeName(latest.current.world, into)}`,
                   }
                 : null,
             );
@@ -917,11 +892,7 @@ export function WorldMap({
             setTarget(null);
             setDropHint(null);
             if (!keep || !moved) return;
-            const {
-              served: base,
-              world: now,
-              editLabel: labels,
-            } = latest.current;
+            const { served: base, world: now } = latest.current;
             const name = placeName(now, id);
             // Onto the draft as it is now, an undo made mid-drag included.
             const draft = useMapEditStore.getState().committed;
@@ -938,7 +909,7 @@ export function WorldMap({
             };
             if (into === parentNow) {
               // Within its area, which grows to hold it; nothing else moves.
-              commitEdit({ ...draft, positions }, labels.move(name), {
+              commitEdit({ ...draft, positions }, editLabel.move(name), {
                 pick: { kind: "place", id },
               });
               return;
@@ -953,7 +924,7 @@ export function WorldMap({
                 into,
                 positions[id],
               ),
-              labels.into(name, into ? placeName(now, into) : undefined),
+              editLabel.into(name, into ? placeName(now, into) : undefined),
               { pick: { kind: "place", id } },
             );
           },
@@ -963,12 +934,7 @@ export function WorldMap({
     [surfaceAt],
   );
   const onNudge = useCallback((id: string, dx: number, dy: number) => {
-    const {
-      geometry: start,
-      committed: from,
-      world: now,
-      editLabel: labels,
-    } = latest.current;
+    const { geometry: start, committed: from, world: now } = latest.current;
     const shifted = shiftPlace(
       start,
       start.coordinates,
@@ -984,7 +950,7 @@ export function WorldMap({
           ...shifted,
         },
       },
-      labels.move(placeName(now, id)),
+      editLabel.move(placeName(now, id)),
       { run: `nudge:${id}` },
     );
   }, []);
@@ -1020,9 +986,7 @@ export function WorldMap({
               ? {
                   left: at.left,
                   top: at.top,
-                  text: latest.current.t("editor.roadTo", {
-                    place: placeName(latest.current.world, over),
-                  }),
+                  text: `Road to ${placeName(latest.current.world, over)}`,
                 }
               : null,
           );
@@ -1102,7 +1066,7 @@ export function WorldMap({
   };
   const addPlaceAt = (near: Point, parent: string | undefined) => {
     const id = draftId((nextDraftPlace += 1));
-    const name = freshName(world, t("editor.newPlaceName"));
+    const name = freshName(world);
     const at = freeSpot(geometry, parent, near);
     commitEdit(
       createPlace(committed, {
@@ -1233,24 +1197,22 @@ export function WorldMap({
       void mutate(isLocationsKey);
       if (mine()) stopEditing();
       const moved = result.relocated.length;
-      const relocatedText = moved
-        ? t("editor.saveRelocated", { count: moved })
-        : "";
-      const skippedText = result.skipped.length
-        ? t("editor.saveSkipped", { places: fmt.list(result.skipped) })
-        : "";
-      toast.success(t("editor.saveSuccess"), {
+      toast.success("Map saved", {
         description:
-          relocatedText && skippedText
-            ? t("editor.saveDescriptionBoth", {
-                relocated: relocatedText,
-                skipped: skippedText,
-              })
-            : relocatedText || skippedText || undefined,
+          [
+            moved
+              ? `${moved === 1 ? "Someone" : `${moved} people`} moved out of deleted places.`
+              : "",
+            result.skipped.length
+              ? `Skipped edits to ${result.skipped.join(", ")}, gone meanwhile.`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
       });
     } catch (error) {
       if (mine()) setSaving(false);
-      toast.error(t("editor.saveError"), {
+      toast.error("Couldn't save the map", {
         description: error instanceof Error ? error.message : undefined,
       });
     }
@@ -1543,7 +1505,7 @@ export function WorldMap({
         key: edge.key,
         point,
         called: isCalled,
-        text: formatWay({ by: edge.by, minutes: edge.minutes }),
+        text: describeWay({ by: edge.by, minutes: edge.minutes }),
       },
     ];
   });
@@ -1599,9 +1561,9 @@ export function WorldMap({
       .map(({ to, way }) => ({
         to,
         name: nameOf(to),
-        text: formatWay(way),
+        text: describeWay(way),
       }));
-  }, [peek, world, nameOf, formatWay]);
+  }, [peek, world, nameOf]);
 
   const positionOf = useCallback(
     (id: string) => {
@@ -1800,12 +1762,9 @@ export function WorldMap({
     const position = record ? positionAt(record, now) : undefined;
     const where =
       position?.kind === "traveling"
-        ? t("personPeek.onTheWayTo", {
-            place: nameOf(position.trip.to),
-            duration: fmt.duration(position.trip.arriveAt - now),
-          })
+        ? `On the way to ${nameOf(position.trip.to)} · ${formatSimDuration(position.trip.arriveAt - now)}`
         : position
-          ? t("personPeek.atPlace", { place: nameOf(position.placeId) })
+          ? `At ${nameOf(position.placeId)}`
           : "";
     const face = stacks.faces.find(({ person }) => person.id === hoveredPerson);
     if (face) {
@@ -1814,8 +1773,7 @@ export function WorldMap({
         x: face.x,
         y: face.y,
         offset: { dx: face.dx, dy: face.dy + 14, gap: FACE_REACH },
-        where:
-          where || t("personPeek.atPlace", { place: nameOf(face.placeId) }),
+        where: where || `At ${nameOf(face.placeId)}`,
       };
     }
     const traveler = travelers.find(
@@ -1850,7 +1808,7 @@ export function WorldMap({
     const up = ancestors(kept ?? served, id).find(
       (area) => !pending!.edit.remove.includes(area),
     );
-    return [{ id, people, to: up ? nameOfServed(up) : null }];
+    return [{ id, people, to: up ? nameOfServed(up) : "the nearest place" }];
   });
   const pickRoad = useCallback(
     (a: string, b: string) => pickInEditor({ kind: "road", a, b }),
@@ -1896,9 +1854,9 @@ export function WorldMap({
 
   return (
     <Canvas
-      label={t("canvasLabel")}
+      label="World map"
       zoomOnScroll
-      aria-roledescription={t("roleDescription")}
+      aria-roledescription="map"
       camera={camera}
       maxZoom={MAX_ZOOM}
       minZoom={MIN_ZOOM}
@@ -2018,7 +1976,7 @@ export function WorldMap({
             {asking === "discard" ? (
               <AlertPanel
                 danger
-                title={t("editor.discardDialog.title")}
+                title="Discard changes?"
                 description={null}
                 onConfirm={() => {
                   setAsking(null);
@@ -2030,27 +1988,15 @@ export function WorldMap({
                 danger
                 title={
                   pending.edit.remove.length === 1
-                    ? t("editor.deleteDialog.titleOne", {
-                        place: nameOfServed(pending.edit.remove[0]),
-                      })
-                    : t("editor.deleteDialog.titleMany", {
-                        count: pending.edit.remove.length,
-                      })
+                    ? `Delete ${nameOfServed(pending.edit.remove[0])}?`
+                    : `Delete ${pending.edit.remove.length} places?`
                 }
                 description={
                   leaving.length
                     ? leaving
-                        .map(({ id, people, to }) =>
-                          to
-                            ? t("editor.deleteDialog.movingToPlace", {
-                                count: people,
-                                place: nameOfServed(id),
-                                destination: to,
-                              })
-                            : t("editor.deleteDialog.movingToNearest", {
-                                count: people,
-                                place: nameOfServed(id),
-                              }),
+                        .map(
+                          ({ id, people, to }) =>
+                            `${people === 1 ? "1 person" : `${people} people`} in ${nameOfServed(id)} ${people === 1 ? "moves" : "move"} to ${to}.`,
                         )
                         .join(" ")
                     : null
@@ -2200,9 +2146,9 @@ export function WorldMap({
           extra={Math.max(0, peekPeople.length - 5)}
           hint={
             peekPeople.some((person) => person.id === player.id)
-              ? t("placePeek.youAreHere")
+              ? "You're here"
               : peek.isArea && isClosed(reveal, peek.id, zoom)
-                ? t("placePeek.clickToLookInside")
+                ? "Click to look inside"
                 : undefined
           }
         />

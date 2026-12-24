@@ -2,7 +2,6 @@
 
 import { useCallback } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useTranslations } from "use-intl";
 import { toast } from "@/ui/toast";
 import type {
   DecisionModelsResponse,
@@ -95,51 +94,46 @@ function useRole<T extends { readonly current?: string }>(
 
 /** The decision model: which judge decides what reaches a character. */
 export function useDecisionModels() {
-  const t = useTranslations("hooks.models");
   return useRole<DecisionModelsResponse>(
     DECISION_MODELS_KEY,
     fetchDecisionModels,
     selectDecisionModel,
-    t("decisionError"),
+    "Couldn't change the decision model",
   );
 }
 
 /** The memory search model, and how much of the wikis it has covered. */
 export function useEmbeddingModels() {
-  const t = useTranslations("hooks.models");
   return useRole<EmbeddingModelsResponse>(
     EMBEDDING_MODELS_KEY,
     fetchEmbeddingModels,
     selectEmbeddingModel,
-    t("embeddingError"),
+    "Couldn't change the memory search model",
   );
 }
 
 /** The picture model: who describes the pictures people send. */
 export function usePictureModels() {
-  const t = useTranslations("hooks.models");
   return useRole<PictureModelsResponse>(
     PICTURE_MODELS_KEY,
     fetchPictureModels,
     selectPictureModel,
-    t("pictureError"),
+    "Couldn't change the picture model",
   );
 }
 
 /** What speaks characters' lines aloud. */
 export function useVoiceModels() {
-  const t = useTranslations("hooks.models");
   return useRole<VoiceModelsResponse>(
     VOICE_MODELS_KEY,
     fetchVoiceModels,
     selectVoiceModel,
-    t("voiceError"),
+    "Couldn't change the voice model",
   );
 }
 
 /** How lines are spoken: their language, and whether they're translated. */
 export function useVoiceSettings() {
-  const t = useTranslations("hooks.models");
   const { resolved } = useSources();
   const { canManage } = useAccess();
   const enabled = canManage && resolved.models === "live";
@@ -158,13 +152,13 @@ export function useVoiceSettings() {
         await refresh([VOICE_CAST_KEY]);
         return true;
       } catch (error) {
-        toast.error(t("voiceSettingsError"), {
+        toast.error("Couldn't change how lines are spoken", {
           description: describe(error),
         });
         return false;
       }
     },
-    [mutate, refresh, t],
+    [mutate, refresh],
   );
   return { enabled, data: resource.data, error: resource.error, save };
 }

@@ -2,7 +2,6 @@
 
 import type { CharacterSummary } from "@kazusa/client";
 import { useMemo, useState, type ReactNode } from "react";
-import { useTranslations } from "use-intl";
 import { usePageName } from "@/hooks/use-wiki";
 import { Avatar } from "@/ui/avatar";
 import { ChooseList } from "@/ui/choose-list";
@@ -79,7 +78,6 @@ export function CharacterChooser({
   /** What picking them, or nobody, does. */
   outcome: (chosen: CharacterSummary | undefined) => string;
 }) {
-  const t = useTranslations("characters.chooser");
   const pageName = usePageName();
   // Links read as words: following one would leave the choice half made.
   const plain = usePlainText();
@@ -94,7 +92,7 @@ export function CharacterChooser({
             value: NOBODY,
             label: nobody.label,
             sub: nobody.sub,
-            keywords: [nobody.label, t("nobodyKeyword")],
+            keywords: [nobody.label, "nobody"],
             media: <NobodyMark icon={nobody.icon} />,
           },
         ],
@@ -111,7 +109,7 @@ export function CharacterChooser({
               row?.sub ??
               (one.groups?.[0] ? pageName(one.groups[0]) : undefined),
             disabled: Boolean(row?.disabled),
-            ...(one.id === you ? { tag: t("you") } : {}),
+            ...(one.id === you ? { tag: "You" } : {}),
             media: (
               <CharacterAvatar
                 id={one.id}
@@ -126,7 +124,7 @@ export function CharacterChooser({
         }),
       },
     ],
-    [cast, group, nobody, pageName, rowOf, t, you],
+    [cast, group, nobody, pageName, rowOf, you],
   );
 
   const chosen = cast.find((one) => one.id === value);
@@ -139,7 +137,7 @@ export function CharacterChooser({
         groups={groups}
         value={value}
         onValueChange={onValueChange}
-        placeholder={t("searchPlaceholder", { count: cast.length })}
+        placeholder={`Search ${cast.length} characters`}
         autoFocus
         className="max-sm:h-64"
       />

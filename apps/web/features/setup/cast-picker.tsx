@@ -2,7 +2,6 @@
 
 import type { CharacterSummary } from "@kazusa/client";
 import { useMemo, useState } from "react";
-import { useTranslations } from "use-intl";
 import type { WorldCharacter } from "@/lib/setup/setup";
 import { groupByNearest, matchesQuery } from "@/lib/state/grouping";
 import { Avatar } from "@/ui/avatar";
@@ -50,8 +49,6 @@ export function CastPicker({
   cast: ReadonlySet<string>;
   onChange: (cast: ReadonlySet<string>) => void;
 }) {
-  const t = useTranslations("setup.castPicker");
-  const tGrouping = useTranslations("characters.grouping");
   const [search, setSearch] = useState("");
 
   const summaries = useMemo(() => characters.map(toSummary), [characters]);
@@ -70,12 +67,8 @@ export function CastPicker({
           (groupNames[g] ?? g).toLowerCase().includes(q),
         ),
     );
-    return groupByNearest(
-      filtered,
-      (id) => groupNames[id] ?? id,
-      tGrouping("noGroup"),
-    );
-  }, [summaries, groupNames, q, tGrouping]);
+    return groupByNearest(filtered, (id) => groupNames[id] ?? id);
+  }, [summaries, groupNames, q]);
 
   // Opens on who is picked: setup starts from the world's own pick.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -115,8 +108,8 @@ export function CastPicker({
       <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-1.5">
         <div className="w-full min-w-0 sm:flex-1">
           <SearchInput
-            aria-label={t("searchLabel")}
-            placeholder={t("searchPlaceholder", { count: characters.length })}
+            aria-label="Search characters and groups"
+            placeholder={`Search ${characters.length} characters & groups`}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             className="w-full bg-ui-ground"
@@ -129,7 +122,7 @@ export function CastPicker({
               tone={isDefault ? "primary" : "soft"}
               onClick={() => choose(recommended)}
             >
-              {t("recommended")}
+              Recommended
             </Button>
           ) : null}
           <Button
@@ -137,7 +130,7 @@ export function CastPicker({
             tone={isAll ? "primary" : "ghost"}
             onClick={() => choose(allIds)}
           >
-            {t("all")}
+            All
           </Button>
           <Button
             size="sm"
@@ -145,7 +138,7 @@ export function CastPicker({
             disabled={cast.size <= locked.length}
             onClick={() => choose([])}
           >
-            {t("clear")}
+            Clear
           </Button>
         </div>
       </div>
@@ -153,11 +146,11 @@ export function CastPicker({
       <div className="flex min-h-0 flex-1 flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_19rem] sm:gap-4">
         <div
           role="list"
-          aria-label={t("groupsLabel")}
+          aria-label="Groups"
           className="-mx-1 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1 sm:h-full"
         >
           {groups.length === 0 ? (
-            <Note inset="list">{t("noMatch", { query: search })}</Note>
+            <Note inset="list">{`Nothing matches “${search}”.`}</Note>
           ) : (
             groups.map((group) => {
               const selectedCount = group.members.filter((m) =>
@@ -181,8 +174,8 @@ export function CastPicker({
                   groupAction={{
                     active: allSelected,
                     label: allSelected
-                      ? t("removeGroup", { name: group.label })
-                      : t("selectGroup", { name: group.label }),
+                      ? `Remove ${group.label}`
+                      : `Select ${group.label}`,
                     onToggle: () =>
                       toggle(
                         group.members.map((m) => m.id),
@@ -198,10 +191,10 @@ export function CastPicker({
                       dim: !active,
                       locked: fixed,
                       actionLabel: fixed
-                        ? t("alwaysActiveCharacter", { name: character.name })
+                        ? `${character.name} is always active`
                         : active
-                          ? t("removeCharacter", { name: character.name })
-                          : t("addCharacter", { name: character.name }),
+                          ? `Remove ${character.name}`
+                          : `Add ${character.name}`,
                       onClick: () => setInspectedId(character.id),
                       onToggle: () => {
                         toggle([character.id], !active);
@@ -240,10 +233,10 @@ export function CastPicker({
                 onClick={() => toggle([inspected.id], !inspectedOn)}
               >
                 {locked.includes(inspected.id)
-                  ? t("alwaysActive")
+                  ? "Always active"
                   : inspectedOn
-                    ? t("remove")
-                    : t("add")}
+                    ? "Remove"
+                    : "Add"}
               </Button>
             ) : undefined
           }

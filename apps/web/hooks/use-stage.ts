@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback } from "react";
-import { useTranslations } from "use-intl";
 import { useShallow } from "zustand/react/shallow";
 import { toast } from "@/ui/toast";
 import { updateStatuses, useLiveStore } from "@/lib/live/state";
@@ -28,7 +27,6 @@ export function useOffstage(): ReadonlySet<string> {
  * backend doesn't serve both stage and status.
  */
 export function useStage() {
-  const t = useTranslations("hooks.stage");
   const { resolved } = useSources();
   const { canManage } = useAccess();
   const live =
@@ -43,13 +41,16 @@ export function useStage() {
         updateStatuses(Object.entries(statuses));
         return true;
       } catch (error) {
-        toast.error(onstage ? t("bringOnstageError") : t("sendOffstageError"), {
-          description: error instanceof Error ? error.message : undefined,
-        });
+        toast.error(
+          onstage
+            ? "Couldn't bring them onstage"
+            : "Couldn't send them offstage",
+          { description: error instanceof Error ? error.message : undefined },
+        );
         return false;
       }
     },
-    [t],
+    [],
   );
 
   return { apply: live ? apply : undefined };
