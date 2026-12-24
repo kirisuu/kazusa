@@ -778,6 +778,33 @@ export class Perception {
   }
 
   /**
+   * The last run of theirs ended on text and called no tool: nothing they
+   * wrote reached anyone. If they have no activity either, nothing happened
+   * in that turn, so tell them so in a fresh turn instead of waiting for a
+   * check-in. False when they have an activity under way.
+   */
+  async noticeNoToolCall(agentId: string): Promise<boolean> {
+    const now = this.deps.clock.time();
+    const task = await this.taskStore.lookup(agentId);
+    if (
+      task &&
+      Number.isFinite(Date.parse(task.endAt)) &&
+      Date.parse(task.endAt) > now
+    )
+      return false;
+    const stimulus: Stimulus = {
+      id: `no-tool-call:${agentId}:${now}`,
+      sessionKey: `agent:${agentId}:tasks`,
+      sender: "kazusa:taskman",
+      text: this.text("kazusa-deliveries#no-tool-call", {}, { agentId }),
+      idle: true,
+      timestamp: now,
+    };
+    await this.receive(agentId, stimulus);
+    return true;
+  }
+
+  /**
    * Captures the prompt body currently being processed by the character's
    * brain.
    *

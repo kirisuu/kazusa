@@ -42,6 +42,11 @@ Around now you should be wrapping up.
 
 You have no scheduled activity right now and should pick something to do.
 
+## no-tool-call
+
+Your last turn ended without a tool call, so nothing you wrote reached anyone
+and nothing happened. Use a valid tool call for what you mean to do now.
+
 ## with-you
 
 Talked with since then: {people}.

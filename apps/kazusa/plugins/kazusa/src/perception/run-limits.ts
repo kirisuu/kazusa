@@ -231,6 +231,11 @@ export function currentBrainRun(agentId: string): string | undefined {
   return [...activeRuns()].findLast(([, run]) => run.agentId === agentId)?.[0];
 }
 
+/** How many tools a run called: read before its end disposes the run. */
+export function runToolCalls(runId: string | undefined): number {
+  return (runId ? activeRuns().get(runId)?.tools.size : undefined) ?? 0;
+}
+
 function brainRun(
   api: OpenClawPluginApi,
   runId: string | undefined,

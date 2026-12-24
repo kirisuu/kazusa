@@ -370,6 +370,16 @@ describe("Perception host integration", () => {
   it("tracks brain active lifecycle in real-time", async () => {
     const h = setup();
     const eventHandler = h.subscription.mock.calls[0][0];
+    // A lease under way: the ended run has nothing left to choose, so no
+    // no-tool-call notice goes out.
+    h.stores.get("tasks")?.set("alice", {
+      id: "task-1",
+      type: "eating",
+      description: "Lunch",
+      startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+      endAt: new Date(NOW + 20 * 60_000).toISOString(),
+      duration: 30,
+    });
 
     // Start brain run
     await eventHandler.handle({
@@ -394,6 +404,33 @@ describe("Perception host integration", () => {
       brainRun?: string;
     };
     expect(state2?.brainRun).toBeUndefined();
+  });
+
+  it("tells a character whose run ended on text and called no tool", async () => {
+    const h = setup();
+    const eventHandler = h.subscription.mock.calls[0][0];
+    const run = (phase: "start" | "end", runId: string) =>
+      eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+
+    await run("start", "quiet-1");
+    await run("end", "quiet-1");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(1);
+    const body = (h.dispatchBrain.mock.calls[0][0] as { ctx?: { Body?: string } })
+      .ctx?.Body;
+    expect(body).toContain("without a tool call");
+    expect(body).toContain("start_task");
+
+    // A second text-only turn is told again; a third is left to the supervisor.
+    await run("start", "quiet-2");
+    await run("end", "quiet-2");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(2);
+    await run("start", "quiet-3");
+    await run("end", "quiet-3");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(2);
   });
 
   it("rejects writes from a disposed plugin generation", async () => {

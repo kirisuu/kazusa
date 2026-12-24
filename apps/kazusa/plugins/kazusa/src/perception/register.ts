@@ -26,7 +26,7 @@ import {
 import { decisionEvent } from "./decision-database.ts";
 import type { ThinkingLevel } from "@kazusa/client";
 import { adoptedByBrain, registerBrainChannel } from "./brain-channel.ts";
-import { registerBrainRunLimits } from "./run-limits.ts";
+import { registerBrainRunLimits, runToolCalls } from "./run-limits.ts";
 import {
   callErrorReason,
   failureCause,
@@ -441,6 +441,14 @@ export function registerPerception(
     string,
     { error: string; observation?: ErrorObservation }
   >();
+  // Runs that ended on text and called no tool, told so at once instead of
+  // waiting for a check-in. After a couple in a row the idle supervisor paces
+  // them, so a model that keeps answering without tools cannot hot-loop.
+  const noToolCallNudges = new Map<string, number>();
+  const MAX_NO_TOOL_CALL_NUDGES = 2;
+  const isSystemAgent = (agentId: string): boolean =>
+    api.runtime.config.current().agents?.defaults?.systemAgent?.agentId ===
+    agentId;
   api.agent.events.registerAgentEventSubscription({
     id: "perception",
     streams: ["lifecycle"],
@@ -470,6 +478,8 @@ export function registerPerception(
           api.logger.warn(`Perception: as the run began: ${String(err)}`);
         }
       } else {
+        // Read before its end disposes the run.
+        const toolCalls = runToolCalls(event.runId);
         endBrainRun(event.runId);
         try {
           await perception.ended(
@@ -533,6 +543,25 @@ export function registerPerception(
             });
           } catch (err: unknown) {
             api.logger.warn(`Perception: continue_work failed: ${String(err)}`);
+          }
+        }
+        // A turn that called no tool and left them with no activity did
+        // nothing in the world, so nothing they wrote reached anyone: say so
+        // in a fresh turn now rather than wait for the supervisor or a chat.
+        if (!failed && !stoppedOnPurpose && !note) {
+          if (toolCalls > 0) noToolCallNudges.delete(owner.agentId);
+          else if (!isSystemAgent(owner.agentId)) {
+            const tries = noToolCallNudges.get(owner.agentId) ?? 0;
+            if (tries < MAX_NO_TOOL_CALL_NUDGES) {
+              try {
+                if (await perception.noticeNoToolCall(owner.agentId))
+                  noToolCallNudges.set(owner.agentId, tries + 1);
+              } catch (err: unknown) {
+                api.logger.warn(
+                  `Perception: no-tool-call notice failed: ${String(err)}`,
+                );
+              }
+            }
           }
         }
       }
