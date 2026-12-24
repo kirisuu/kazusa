@@ -1,8 +1,6 @@
-import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  characterPagePath,
   characterVoice,
   readCharacterCard,
   worldWikiDir,
@@ -41,6 +39,7 @@ import { personLabel } from "../person-label.ts";
 import type { Player } from "../player.ts";
 import { pluginSkillText } from "../skill-text.ts";
 import { formatCompany, type Company } from "../messaging/company.ts";
+import { spokenByCharacters } from "../world/language.ts";
 
 interface ContextEngineDeps {
   readonly pageName?: (id: string) => string | undefined;
@@ -491,6 +490,7 @@ function createContextEngine(
       ? await readOptionalWorkspaceFile(workspaceDir, "MEMORY.md")
       : undefined;
     const voice = card ? characterVoice(card.page) : undefined;
+    const language = card ? spokenByCharacters() : undefined;
     // The console's standing rules, as who it wears or as itself.
     const operatorName = player?.operator.name ?? "the operator";
     const consoleRules = consoleTurn
@@ -532,6 +532,7 @@ function createContextEngine(
         ? {
             characterPage: page,
             ...(voice ? { voice } : {}),
+            ...(language ? { language } : {}),
             authoredMemory: authoredMemory ?? "",
             ...(consoleRules ? { authoredGuidance: consoleRules } : {}),
             // Wearing nobody, the console plays no one.
@@ -581,17 +582,6 @@ function createContextEngine(
         currentTurnFence: "before-current-turn-entry-v1",
         turnAdvancementIdempotency: "atomic-idempotent-v1",
       },
-    },
-    getSystemPromptPolicy({ sessionKey }) {
-      const owner = parseAgentSessionKey(sessionKey ?? "");
-      if (owner?.rest !== "brain") return undefined;
-      // The console's turns are always Kazusa's, wearing someone or not.
-      const owns =
-        systemAgentOf(getConfig()) === owner.agentId ||
-        existsSync(characterPagePath(worldWikiDir(api), owner.agentId));
-      return owns
-        ? { mode: "owned", suppressWallClock: true }
-        : { suppressWallClock: true };
     },
     // OpenClaw already persists the canonical transcript. With no secondary
     // store to advance, ingestion/commit are side-effect-free and replay safe.

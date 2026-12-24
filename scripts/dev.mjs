@@ -63,6 +63,7 @@ import {
   writeRequest,
 } from "../apps/kazusa/plugins/kazusa/src/world/saves.ts";
 import { PLUGIN } from "./build-plugin.mjs";
+import { capitalDrive, relinkWorkspaces } from "./drive-letter.mjs";
 import { syncSystemAgent, syncSystemAgentSkills } from "./system-agent.mjs";
 import {
   applyPending,
@@ -72,7 +73,12 @@ import {
   updatePaths,
 } from "./update.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Everything this starts gets its paths from these two, so a start from `d:\`
+// runs from `D:\` (`scripts/drive-letter.mjs`).
+const ROOT = capitalDrive(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
+);
+process.execPath = capitalDrive(process.execPath);
 const WORLD = path.join(ROOT, "apps/kazusa/world");
 const CONFIG = path.join(WORLD, "openclaw.json");
 const ENV_FILE = path.join(WORLD, ".state/.env");
@@ -238,6 +244,7 @@ if (
   });
   rmSync(UPDATE.reinstall, { force: true });
 }
+relinkWorkspaces(ROOT);
 
 const firstRun = !existsSync(CONFIG);
 // A container may be given its owner's token (`KAZUSA_OWNER_TOKEN`), so
@@ -568,6 +575,8 @@ start(
       ...process.env,
       KAZUSA_GATEWAY_URL: `http://127.0.0.1:${GATEWAY_PORT}`,
       OPENCLAW_GATEWAY_TOKEN: token,
+      // Scene art is read from here, so it never waits on a busy Gateway.
+      KAZUSA_WORLD_DIR: WORLD,
       // Tells the updater someone can restart Kazusa once it's staged.
       KAZUSA_SUPERVISED: "1",
       ...(PUBLIC

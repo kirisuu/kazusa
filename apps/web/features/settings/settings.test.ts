@@ -3,8 +3,8 @@ import {
   act as settle,
   cleanup,
   fireEvent,
-  render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { createAgent } from "@/ui/agent";
 import { createElement } from "react";
@@ -19,6 +19,8 @@ import {
   vi,
 } from "vitest";
 import { hasPermission } from "@kazusa/client";
+import { LOCALE_COOKIE } from "@/lib/i18n/locales";
+import { render } from "@/lib/i18n/testing";
 import {
   resetPreferences,
   usePreferencesStore,
@@ -59,7 +61,7 @@ const mocks = vi.hoisted(() => ({
   releaseStatus: "current",
   saveGeneral: vi.fn(),
   setPicture: vi.fn(),
-  pictures: {} as { cover?: string; avatar?: string },
+  pictures: {},
   saveContext: vi.fn(),
   saveCatalog: vi.fn(),
   saveVoiceSettings: vi.fn(),
@@ -69,6 +71,7 @@ const mocks = vi.hoisted(() => ({
   characterOverrides: {},
   saveBeforeUpdate: vi.fn(),
   askAdmin: vi.fn(),
+  refresh: vi.fn(),
   allowConfirm: true,
   access: {
     access: {
@@ -98,6 +101,10 @@ vi.mock("@/ui/toast", () => ({
     warning: vi.fn(),
     dismiss: vi.fn(),
   }),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: mocks.refresh }),
 }));
 
 vi.mock("@/hooks/use-access", () => ({
@@ -165,6 +172,7 @@ vi.mock("@/hooks/use-context-settings", () => {
     peopleLimit: 20,
     placesLimit: 10,
     maxConcurrentBrains: 16,
+    answerPlayersFirst: true,
   };
   return {
     useContextSettings: (agentId?: string) => {
@@ -478,8 +486,10 @@ vi.mock("@/hooks/use-update", () => ({
 vi.mock("@/hooks/use-world-update", () => ({
   offered: () => false,
   reasonOf: () => undefined,
-  versionLabel: (version: { version?: string | null; commit: string }) =>
-    version.version ?? version.commit.slice(0, 7),
+  versionLabel: (
+    version: { version?: string | null; commit?: string | null },
+    unknown: string,
+  ) => version.version ?? version.commit?.slice(0, 7) ?? unknown,
   useWorldUpdate: () => ({
     update: undefined,
     admin: "System",
@@ -594,6 +604,18 @@ describe("settings categories", () => {
 });
 
 describe("AppearanceSettings and TopBar", () => {
+  it("shows its text in the language picked, and changes it in place", async () => {
+    render(createElement(AppearanceSettings), { locale: "zh-CN" });
+    expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
+
+    const result = await agent.act({
+      steps: [{ ref: "语言", action: "setValue", args: ["日本語"] }],
+    });
+    expect(result.ok).toBe(true);
+    expect(document.cookie).toContain(`${LOCALE_COOKIE}=ja`);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
   it("lets an agent change color mode and palette and syncs <html>", async () => {
     function Harness() {
       useAppearance();
@@ -737,6 +759,24 @@ describe("GeneralSettings and ContextSettings", () => {
     });
   });
 
+  it("lets an agent pick what characters speak, apart from the app's language", async () => {
+    mocks.saveGeneral.mockResolvedValue(undefined);
+    render(wrapSWR(createElement(GeneralSettings)));
+
+    const result = await agent.act({
+      steps: [
+        {
+          ref: "Characters' language",
+          action: "setValue",
+          args: ["Simplified Chinese"],
+        },
+        { ref: "Save changes", action: "press" },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    expect(mocks.saveGeneral).toHaveBeenCalledWith({ language: "zh-Hans" });
+  });
+
   it("shows the world's cover and takes a display picture dropped in", async () => {
     mocks.pictures = { cover: "v1" };
     mocks.setPicture.mockResolvedValue(undefined);
@@ -791,7 +831,7 @@ describe("GeneralSettings and ContextSettings", () => {
   it("lets an agent change how many characters think at once", async () => {
     mocks.saveContext.mockResolvedValue(true);
     render(wrapSWR(createElement(ContextSettings)));
-    expect(screen.getByText(/line up in the order they asked/)).toBeTruthy();
+    expect(screen.getByText(/characters wait in line/)).toBeTruthy();
 
     let result = await agent.act({
       steps: [
@@ -811,6 +851,19 @@ describe("GeneralSettings and ContextSettings", () => {
     expect(result.error).toBeUndefined();
     expect(result.ok).toBe(true);
     expect(mocks.saveContext).toHaveBeenCalledWith({ maxConcurrentBrains: 6 });
+  });
+  it("turns off answering players first", async () => {
+    mocks.saveContext.mockResolvedValue(true);
+    render(wrapSWR(createElement(ContextSettings)));
+    fireEvent.click(
+      screen.getByRole("switch", { name: "Answer players first" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(mocks.saveContext).toHaveBeenCalledWith({
+        answerPlayersFirst: false,
+      }),
+    );
   });
   it("validates cleared numeric fields in ContextSettings and ignores hidden limits when unlimited", async () => {
     mocks.saveContext.mockResolvedValue(true);
