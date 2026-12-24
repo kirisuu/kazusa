@@ -6,6 +6,9 @@ description:
 user-invocable: false
 ---
 
-You're with someone in person: answer with `speak`, not `send_message`. Only
-people still with you hear it, so say goodbye before you set off, not on the
-way. Keep the dialogue, `[face=...]` tags and asterisk actions inside the call.
+You're with someone in person: answer with `speak`.
+- `text`: what you say or do, a line at a time.
+- `to`: the people here you're talking to (optional; leave it out to keep
+  talking with whoever you're with).
+
+Only people still with you hear it.

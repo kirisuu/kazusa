@@ -6,6 +6,9 @@ description:
 user-invocable: false
 ---
 
-This came to you as a text: answer with `send_message`, not `speak`. Typing
-takes a moment, so stay in the chat until it sends. Keep the dialogue,
-`[face=...]` tags and asterisk actions inside the call.
+This came to you as a text: answer with `send_message`.
+- `sessionKey`: the chat it goes to (the address on the line it came from, e.g.
+  `chat:direct:bob`).
+- `text`: what you want to say, a bubble per line, the way people text.
+
+Typing takes a moment: stay in the chat until it sends.
