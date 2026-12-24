@@ -16,16 +16,6 @@ vi.mock("openclaw/plugin-sdk/provider-auth", () => ({
     Object.keys(store.usageStats).filter((id) => id.startsWith(`${provider}:`)),
 }));
 
-const transcript = vi.hoisted(() => ({
-  rows: [] as {
-    readonly entryId: string;
-    readonly message: Record<string, unknown>;
-  }[],
-}));
-vi.mock("openclaw/plugin-sdk/session-transcript-runtime", () => ({
-  readVisibleSessionTranscriptMessageEntries: async () => transcript.rows,
-}));
-
 const NOW = Date.parse("2026-10-24T12:00:00Z");
 
 function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
@@ -85,9 +75,6 @@ function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
       agent: {
         session: {
           patchSessionEntry: vi.fn(async () => ({ sessionId: "ledger-1" })),
-          getSessionEntryAsync: vi.fn(async () => ({
-            sessionId: "ledger-1",
-          })),
         },
         resolveAgentWorkspaceDir: vi.fn(() => "/mock/workspace/alice"),
         resolveAgentTimeoutMs: vi.fn(() => 60000),
@@ -152,7 +139,6 @@ function setup(extra: Partial<Parameters<typeof registerPerception>[1]> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetStateCaches();
-  transcript.rows = [];
 });
 
 describe("Perception host integration", () => {
@@ -478,19 +464,28 @@ describe("Perception host integration", () => {
       h.dispatchBrain.mock.calls[0][0] as {
         readonly replyOptions?: { readonly runId?: string };
       };
+    const closing = (
+      h: ReturnType<typeof setup>,
+      runId: string,
+      content: string,
+    ): void => {
+      const agentEnd = h.hook("agent_end") as (
+        event: { runId: string; success: boolean; messages: unknown[] },
+        ctx: { sessionKey: string },
+      ) => void;
+      agentEnd(
+        { runId, success: true, messages: [{ role: "assistant", content }] },
+        { sessionKey: "agent:alice:brain" },
+      );
+    };
 
     // A reply written out as text, never sent.
     const written = busy();
-    transcript.rows = [
-      {
-        entryId: "a1",
-        message: { role: "assistant", content: "Hey, I am coming!" },
-      },
-    ];
     await written.dispatch("Your coming?");
     const writtenRun = runOf(written).replyOptions?.runId;
     written.dispatchBrain.mockClear();
     await lifecycle(written, "start", writtenRun!);
+    closing(written, writtenRun!, "Hey, I am coming!");
     await lifecycle(written, "end", writtenRun!);
     expect(written.dispatchBrain).toHaveBeenCalledTimes(1);
     const body = (
@@ -510,9 +505,6 @@ describe("Perception host integration", () => {
       endAt: new Date(NOW + 20 * 60_000).toISOString(),
       duration: 30,
     });
-    transcript.rows = [
-      { entryId: "a2", message: { role: "assistant", content: "NO_REPLY" } },
-    ];
     await h.dispatch("Your coming?");
     const runId = (
       h.dispatchBrain.mock.calls[0][0] as {
@@ -520,6 +512,17 @@ describe("Perception host integration", () => {
       }
     ).replyOptions?.runId;
     h.dispatchBrain.mockClear();
+    (h.hook("agent_end") as (
+      event: { runId: string; success: boolean; messages: unknown[] },
+      ctx: { sessionKey: string },
+    ) => void)(
+      {
+        runId: runId!,
+        success: true,
+        messages: [{ role: "assistant", content: "NO_REPLY" }],
+      },
+      { sessionKey: "agent:alice:brain" },
+    );
     const eventHandler = h.subscription.mock.calls[0][0];
     for (const phase of ["start", "end"] as const)
       await eventHandler.handle({

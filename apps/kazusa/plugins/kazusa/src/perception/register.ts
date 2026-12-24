@@ -437,34 +437,16 @@ export function registerPerception(
     return typeof text === "string" ? text : undefined;
   };
 
-  /**
-   * Whether the reply that just ended said nothing beyond `NO_REPLY`: a
-   * deliberate silence rather than a reply written out without a tool call.
-   */
-  const replyWasSilence = async (agentId: string): Promise<boolean> => {
-    try {
-      const sessionKey = `agent:${agentId}:brain`;
-      const sessionId = (
-        await api.runtime.agent.session.getSessionEntryAsync({
-          agentId,
-          sessionKey,
-        })
-      )?.sessionId?.trim();
-      if (!sessionId) return true;
-      const rows = await readVisibleSessionTranscriptMessageEntries({
-        agentId,
-        sessionKey,
-        sessionId,
-      });
-      const last = rows.findLast(({ message }) => message.role === "assistant");
-      return !last || endedSilently([last.message]);
-    } catch (err: unknown) {
-      api.logger.warn(
-        `Perception: could not read the last reply: ${String(err)}`,
-      );
-      return true;
-    }
-  };
+  // `agent_end` carries the run's messages even when a text-only reply stayed
+  // private and never reached the transcript: whether the closing text was
+  // only `NO_REPLY` (a chosen silence) or something written out.
+  const silentReplies = new Map<string, boolean>();
+  api.on("agent_end", (event, ctx) => {
+    const owner = parseAgentSessionKey(ctx.sessionKey ?? "");
+    const runId = event.runId ?? ctx.runId;
+    if (owner?.rest !== "brain" || !runId) return;
+    silentReplies.set(runId, endedSilently(event.messages ?? []));
+  });
 
   // `finishing` can carry a run's error ahead of its final event.
   const runErrors = new Map<
@@ -510,6 +492,8 @@ export function registerPerception(
       } else {
         // Read before its end disposes the run.
         const toolCalls = runToolCalls(event.runId);
+        const silent = silentReplies.get(event.runId) === true;
+        silentReplies.delete(event.runId);
         endBrainRun(event.runId);
         let guidance: readonly string[] = [];
         try {
@@ -595,7 +579,7 @@ export function registerPerception(
                 const deliberate =
                   (about.speak || about.message) &&
                   !(await perception.needsActivity(owner.agentId)) &&
-                  (await replyWasSilence(owner.agentId));
+                  silent;
                 if (
                   !deliberate &&
                   (await perception.noticeNoToolCall(owner.agentId, about))
