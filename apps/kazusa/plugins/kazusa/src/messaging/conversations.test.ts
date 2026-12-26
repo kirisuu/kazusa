@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
+  actionBubbles,
   heardAs,
   lines,
   readAs,
@@ -11,6 +12,27 @@ import {
   tidyBubbles,
   written,
 } from "./conversations.ts";
+
+describe("actionBubbles", () => {
+  it("gives an action written beside words a bubble of its own", () => {
+    expect(
+      actionBubbles("GYAH!!*trips over the lockpicking kit and falls backward*"),
+    ).toEqual(["GYAH!!", "*trips over the lockpicking kit and falls backward*"]);
+    expect(actionBubbles("*waves*Hi!")).toEqual(["*waves*", "Hi!"]);
+    expect(actionBubbles("*smiles* and nods")).toEqual([
+      "*smiles*",
+      "and nods",
+    ]);
+    expect(actionBubbles("*sets the bag down*")).toEqual([
+      "*sets the bag down*",
+    ]);
+  });
+
+  it("leaves markup that is not an action as typed", () => {
+    expect(actionBubbles("2*3*4")).toEqual(["2*3*4"]);
+    expect(actionBubbles("**bold** and more")).toEqual(["**bold** and more"]);
+  });
+});
 
 describe("stickerBubbles", () => {
   it("gives a sticker at a line's start or end a bubble of its own", () => {
