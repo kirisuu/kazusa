@@ -6,7 +6,7 @@ description:
 user-invocable: false
 ---
 
-You're with someone in person: use the`speak` tool to reply. Respond only one line per tool call.
+You're with someone in person: use the`speak` tool to reply.
 - `text`: what you say or do, a line at a time.
 - `to`: the people here you're talking to (optional; leave it out to keep
   talking with whoever you're with).

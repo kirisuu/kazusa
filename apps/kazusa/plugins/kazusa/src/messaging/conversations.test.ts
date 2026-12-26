@@ -86,6 +86,16 @@ describe("lines", () => {
     ]);
     expect(lines("")).toEqual([]);
   });
+
+  it("reads escaped line breaks as lines", () => {
+    expect(lines("Yahoo! Sensei!\\n*bounces* \\nAre you here?")).toEqual([
+      "Yahoo! Sensei!",
+      "*bounces* ",
+      "Are you here?",
+    ]);
+    expect(lines("one\\r\\ntwo\\rthree")).toEqual(["one", "two", "three"]);
+    expect(lines("one\\n\\ntwo")).toEqual(["one", "two"]);
+  });
 });
 
 describe("speakSchema", () => {

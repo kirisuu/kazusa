@@ -159,9 +159,15 @@ const SAID = z
     `A line is at most ${MAX_LINE.toLocaleString("en")} characters.`,
   );
 
+/** Escaped line breaks a model writes as two characters (a double-escaped JSON string). */
+const ESCAPED_BREAK = /\\r\\n|\\n|\\r/g;
+
 /** The bubbles a said or texted string means: its lines with words in them. */
 export function lines(text: string): string[] {
-  return text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  return text
+    .replace(ESCAPED_BREAK, "\n")
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
 }
 
 /**
