@@ -1158,7 +1158,7 @@ describe("roleplay-owned character context", () => {
       authoredMemory: "My [[club]] plans.",
     });
     expect(result.systemPrompt).toBe(
-      `Use your own voice.\n\n${authored.replace("[[club]]", "Music Club")}`,
+      `<|think|>\nUse your own voice.\n\n${authored.replace("[[club]]", "Music Club")}`,
     );
     expect(result.systemPromptAddition).toBeUndefined();
     expect(result.messages[0]).toMatchObject({

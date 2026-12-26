@@ -45,17 +45,23 @@ You have no scheduled activity right now and should pick something to do.
 ## no-tool-call
 
 Your last turn ended without a tool call, so nothing you wrote reached anyone
-and nothing happened. Use a valid tool call for what you mean to do now.
+and nothing happened. Do what you meant to do with the tool for it: `start_task`
+or `delay_task` to choose what you do next, `speak` to say something aloud,
+`send_message` to text a chat.
 
 ## no-tool-call-message
 
 Your last reply was written as text, not a tool call, so nothing was sent. Send
-what you meant to say to the chat with `send_message` now.
+it with the `send_message` tool: `sessionKey` is the chat to send to (the address
+on the line you are answering, e.g. `chat:direct:bob`), and `text` is what you
+want to say, one bubble per line.
 
 ## no-tool-call-speak
 
 Your last reply was written as text, not a tool call, so nobody heard it. Say
-what you meant with `speak` now.
+it with the `speak` tool: `text` is what you say or do, one line per bubble, and
+`to` is the character IDs of the people you are talking to (optional; leave it
+out to talk to whoever is with you).
 
 ## with-you
 

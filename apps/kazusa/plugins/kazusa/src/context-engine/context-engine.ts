@@ -77,6 +77,12 @@ function clip(text: string, tokens: number): string {
 }
 
 /**
+ * What opens the system prompt: a reasoning marker the model reads before
+ * anything else, on its own first line.
+ */
+const THINK_FIRST = "<|think|>";
+
+/**
  * Assemble who a character is, what they carry forward, what they did lately,
  * where their chats stand, the conversation this turn is about, and the
  * situation. Guidance for the moment comes with the stimulus, from Perception;
@@ -173,18 +179,21 @@ export async function prepareContext(params: {
     card === undefined
       ? undefined
       : [
-          params.roleplay === false
-            ? undefined
-            : await skillLoader.loadSkill(
-                config.skills.roleplay,
-                resolutionContext,
-              ),
-          card,
-          params.authoredGuidance &&
-            renderAuthoredPage(params.authoredGuidance, nameOf),
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+          THINK_FIRST,
+          [
+            params.roleplay === false
+              ? undefined
+              : await skillLoader.loadSkill(
+                  config.skills.roleplay,
+                  resolutionContext,
+                ),
+            card,
+            params.authoredGuidance &&
+              renderAuthoredPage(params.authoredGuidance, nameOf),
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        ].join("\n");
   const task = params.activeTask;
   const needsActivity = !task || Date.parse(task.endAt) <= params.simTime;
   const text = createSkillText(skillLoader);
