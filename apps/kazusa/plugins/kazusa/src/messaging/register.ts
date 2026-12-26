@@ -660,7 +660,11 @@ export function registerMessaging(
             );
           return all;
         };
-        /** What a call to `send_message` or `speak` returns. */
+        /**
+         * What a call to `send_message` or `speak` returns. It ends the turn:
+         * one said line or one text is the turn's reply, and the next thing
+         * they say waits for someone to answer.
+         */
         const replied = (details: SpeechResult) => ({
           content: [
             {
@@ -677,6 +681,7 @@ export function registerMessaging(
               : [{ type: "text" as const, text: details.unheard }]),
           ],
           details,
+          terminate: true,
         });
         return [
           {

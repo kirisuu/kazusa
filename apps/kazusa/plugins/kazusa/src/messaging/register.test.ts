@@ -464,6 +464,7 @@ describe("send_message SDK integration", () => {
     const input = { sessionKey: "chat:direct:bob", text: "Hello" };
     const result = await h.execute(input, { sessionId: undefined });
     expect(result.details.status).toBe("delivered");
+    expect(result.terminate).toBe(true);
     expect(result.details).not.toHaveProperty("requestId");
     await expect(
       h.execute({ ...input, requestId: "model-id" }),
@@ -602,6 +603,7 @@ describe("send_message SDK integration", () => {
     // A mood they don't have is dropped and the line is still said; a sticker
     // isn't shown face to face.
     expect(sent.details).toMatchObject({ status: "delivered" });
+    expect(sent.terminate).toBe(true);
     const said = [...h.retained.values()]
       .filter(({ sender }) => sender === "alice")
       .sort((a, b) => a.sequence - b.sequence)
