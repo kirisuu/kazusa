@@ -370,6 +370,16 @@ describe("Perception host integration", () => {
   it("tracks brain active lifecycle in real-time", async () => {
     const h = setup();
     const eventHandler = h.subscription.mock.calls[0][0];
+    // A lease under way: the ended run has nothing left to choose, so no
+    // no-tool-call notice goes out.
+    h.stores.get("tasks")?.set("alice", {
+      id: "task-1",
+      type: "eating",
+      description: "Lunch",
+      startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+      endAt: new Date(NOW + 20 * 60_000).toISOString(),
+      duration: 30,
+    });
 
     // Start brain run
     await eventHandler.handle({
@@ -394,6 +404,133 @@ describe("Perception host integration", () => {
       brainRun?: string;
     };
     expect(state2?.brainRun).toBeUndefined();
+  });
+
+  it("tells a character whose run ended on text and called no tool", async () => {
+    const h = setup();
+    const eventHandler = h.subscription.mock.calls[0][0];
+    const run = (phase: "start" | "end", runId: string) =>
+      eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+
+    await run("start", "quiet-1");
+    await run("end", "quiet-1");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(1);
+    const body = (h.dispatchBrain.mock.calls[0][0] as { ctx?: { Body?: string } })
+      .ctx?.Body;
+    expect(body).toContain("without a tool call");
+    expect(body).toContain("start_task");
+
+    // A second text-only turn is told again; a third is left to the supervisor.
+    await run("start", "quiet-2");
+    await run("end", "quiet-2");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(2);
+    await run("start", "quiet-3");
+    await run("end", "quiet-3");
+    expect(h.dispatchBrain).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a character whose chat reply was text, but not one who stayed silent", async () => {
+    const busy = () => {
+      const h = setup();
+      h.stores.get("tasks")?.set("alice", {
+        id: "task-1",
+        type: "studying",
+        description: "Homework",
+        startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+        endAt: new Date(NOW + 20 * 60_000).toISOString(),
+        duration: 30,
+      });
+      return h;
+    };
+    const lifecycle = async (
+      h: ReturnType<typeof setup>,
+      phase: "start" | "end",
+      runId: string,
+    ) => {
+      const eventHandler = h.subscription.mock.calls[0][0];
+      await eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+    };
+    const runOf = (
+      h: ReturnType<typeof setup>,
+    ): { readonly replyOptions?: { readonly runId?: string } } =>
+      h.dispatchBrain.mock.calls[0][0] as {
+        readonly replyOptions?: { readonly runId?: string };
+      };
+    const closing = (
+      h: ReturnType<typeof setup>,
+      runId: string,
+      content: string,
+    ): void => {
+      const agentEnd = h.hook("agent_end") as (
+        event: { runId: string; success: boolean; messages: unknown[] },
+        ctx: { sessionKey: string },
+      ) => void;
+      agentEnd(
+        { runId, success: true, messages: [{ role: "assistant", content }] },
+        { sessionKey: "agent:alice:brain" },
+      );
+    };
+
+    // A reply written out as text, never sent.
+    const written = busy();
+    await written.dispatch("Your coming?");
+    const writtenRun = runOf(written).replyOptions?.runId;
+    written.dispatchBrain.mockClear();
+    await lifecycle(written, "start", writtenRun!);
+    closing(written, writtenRun!, "Hey, I am coming!");
+    await lifecycle(written, "end", writtenRun!);
+    expect(written.dispatchBrain).toHaveBeenCalledTimes(1);
+    const body = (
+      written.dispatchBrain.mock.calls[0][0] as { ctx?: { Body?: string } }
+    ).ctx?.Body;
+    expect(body).toContain("nothing was sent");
+    expect(body).toContain("send_message");
+  });
+
+  it("leaves a character who chose to stay silent on NO_REPLY", async () => {
+    const h = setup();
+    h.stores.get("tasks")?.set("alice", {
+      id: "task-1",
+      type: "studying",
+      description: "Homework",
+      startedAt: new Date(NOW - 10 * 60_000).toISOString(),
+      endAt: new Date(NOW + 20 * 60_000).toISOString(),
+      duration: 30,
+    });
+    await h.dispatch("Your coming?");
+    const runId = (
+      h.dispatchBrain.mock.calls[0][0] as {
+        readonly replyOptions?: { readonly runId?: string };
+      }
+    ).replyOptions?.runId;
+    h.dispatchBrain.mockClear();
+    (h.hook("agent_end") as (
+      event: { runId: string; success: boolean; messages: unknown[] },
+      ctx: { sessionKey: string },
+    ) => void)(
+      {
+        runId: runId!,
+        success: true,
+        messages: [{ role: "assistant", content: "NO_REPLY" }],
+      },
+      { sessionKey: "agent:alice:brain" },
+    );
+    const eventHandler = h.subscription.mock.calls[0][0];
+    for (const phase of ["start", "end"] as const)
+      await eventHandler.handle({
+        sessionKey: "agent:alice:brain",
+        runId,
+        data: { phase },
+      });
+    expect(h.dispatchBrain).not.toHaveBeenCalled();
   });
 
   it("rejects writes from a disposed plugin generation", async () => {

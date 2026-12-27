@@ -26,7 +26,7 @@ import {
 import { decisionEvent } from "./decision-database.ts";
 import type { ThinkingLevel } from "@kazusa/client";
 import { adoptedByBrain, registerBrainChannel } from "./brain-channel.ts";
-import { registerBrainRunLimits } from "./run-limits.ts";
+import { registerBrainRunLimits, runToolCalls } from "./run-limits.ts";
 import {
   callErrorReason,
   failureCause,
@@ -40,6 +40,7 @@ import {
 import { readVisibleSessionTranscriptMessageEntries } from "openclaw/plugin-sdk/session-transcript-runtime";
 import { inlineKeyId, type AuthStoreView } from "../providers/pause.ts";
 import { requestContinuation, takeContinuation } from "./continue.ts";
+import { endedSilently } from "../taskman/notes.ts";
 import {
   contextSettings,
   contextSettingsBase,
@@ -441,11 +442,30 @@ export function registerPerception(
     return typeof text === "string" ? text : undefined;
   };
 
+  // `agent_end` carries the run's messages even when a text-only reply stayed
+  // private and never reached the transcript: whether the closing text was
+  // only `NO_REPLY` (a chosen silence) or something written out.
+  const silentReplies = new Map<string, boolean>();
+  api.on("agent_end", (event, ctx) => {
+    const owner = parseAgentSessionKey(ctx.sessionKey ?? "");
+    const runId = event.runId ?? ctx.runId;
+    if (owner?.rest !== "brain" || !runId) return;
+    silentReplies.set(runId, endedSilently(event.messages ?? []));
+  });
+
   // `finishing` can carry a run's error ahead of its final event.
   const runErrors = new Map<
     string,
     { error: string; observation?: ErrorObservation }
   >();
+  // Runs that ended on text and called no tool, told so at once instead of
+  // waiting for a check-in. After a couple in a row the idle supervisor paces
+  // them, so a model that keeps answering without tools cannot hot-loop.
+  const noToolCallNudges = new Map<string, number>();
+  const MAX_NO_TOOL_CALL_NUDGES = 2;
+  const isSystemAgent = (agentId: string): boolean =>
+    api.runtime.config.current().agents?.defaults?.systemAgent?.agentId ===
+    agentId;
   api.agent.events.registerAgentEventSubscription({
     id: "perception",
     streams: ["lifecycle"],
@@ -475,9 +495,14 @@ export function registerPerception(
           api.logger.warn(`Perception: as the run began: ${String(err)}`);
         }
       } else {
+        // Read before its end disposes the run.
+        const toolCalls = runToolCalls(event.runId);
+        const silent = silentReplies.get(event.runId) === true;
+        silentReplies.delete(event.runId);
         endBrainRun(event.runId);
+        let guidance: readonly string[] = [];
         try {
-          await perception.ended(
+          guidance = await perception.ended(
             owner.agentId,
             event.runId,
             data.data.phase === "error" ||
@@ -538,6 +563,39 @@ export function registerPerception(
             });
           } catch (err: unknown) {
             api.logger.warn(`Perception: continue_work failed: ${String(err)}`);
+          }
+        }
+        // A turn that called no tool and left them with no activity did
+        // nothing in the world, so nothing they wrote reached anyone: say so
+        // in a fresh turn now rather than wait for the supervisor or a chat.
+        // A reply meant for a chat or in person is told the same when it was
+        // written out instead of sent, unless they chose to say nothing
+        // (`NO_REPLY`).
+        if (!failed && !stoppedOnPurpose && !note) {
+          if (toolCalls > 0) noToolCallNudges.delete(owner.agentId);
+          else if (!isSystemAgent(owner.agentId)) {
+            const tries = noToolCallNudges.get(owner.agentId) ?? 0;
+            if (tries < MAX_NO_TOOL_CALL_NUDGES) {
+              try {
+                const about = {
+                  speak: guidance.includes("speak-guidance"),
+                  message: guidance.includes("send-message-guidance"),
+                };
+                const deliberate =
+                  (about.speak || about.message) &&
+                  !(await perception.needsActivity(owner.agentId)) &&
+                  silent;
+                if (
+                  !deliberate &&
+                  (await perception.noticeNoToolCall(owner.agentId, about))
+                )
+                  noToolCallNudges.set(owner.agentId, tries + 1);
+              } catch (err: unknown) {
+                api.logger.warn(
+                  `Perception: no-tool-call notice failed: ${String(err)}`,
+                );
+              }
+            }
           }
         }
       }

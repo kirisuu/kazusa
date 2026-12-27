@@ -3529,9 +3529,12 @@ describe("Human reply timing and task boundaries", () => {
   it("says what to do about what reached them, last", async () => {
     const h = setup({ assembleDecisionContext });
     h.evaluateDecision.mockResolvedValue(answer("WAKE"));
-    await h.router.receive("alice", stimulus("text", "alice", "Free later?"));
+    await h.router.receive(
+      "alice",
+      texted(stimulus("text", "alice", "Free later?")),
+    );
     const { message, guidance } = h.deliveries[0];
-    expect(guidance).toEqual(["task-lifecycle"]);
+    expect(guidance).toEqual(["task-lifecycle", "send-message-guidance"]);
     const lifecycle = bundledSkillText().body("task-lifecycle").trim();
     expect(message.indexOf("Free later?")).toBeLessThan(
       message.indexOf(lifecycle),
@@ -3539,7 +3542,7 @@ describe("Human reply timing and task boundaries", () => {
     expect(
       message
         .trimEnd()
-        .endsWith(bundledSkillText().body("task-lifecycle").trimEnd()),
+        .endsWith(bundledSkillText().body("send-message-guidance").trimEnd()),
     ).toBe(true);
     // The skill's body, never its frontmatter or a marker.
     expect(message).not.toMatch(/user-invocable|kazusa:skill/);
@@ -3606,18 +3609,66 @@ describe("Human reply timing and task boundaries", () => {
     const h = setup({ assembleDecisionContext });
     h.tasks.set("alice", study());
     h.evaluateDecision.mockResolvedValue(answer("WAKE"));
-    await h.router.receive("alice", stimulus("text"));
+    await h.router.receive("alice", texted(stimulus("text")));
     const { message, guidance } = h.deliveries[0];
     // Nothing about the activity, which they keep unless they choose.
-    expect(guidance).toBeUndefined();
+    expect(guidance).toEqual(["send-message-guidance"]);
     expect(message).not.toContain("delay_task");
+  });
+
+  it("says to speak when a huddle line reaches them", async () => {
+    const h = setup({ assembleDecisionContext });
+    h.tasks.set("alice", study());
+    h.evaluateDecision.mockResolvedValue(answer("WAKE"));
+    await h.router.receive("alice", {
+      ...stimulus("huddle"),
+      sessionKey: "agent:alice:chat:huddle:club-1",
+    });
+    const { message, guidance } = h.deliveries[0];
+    expect(guidance).toEqual(["speak-guidance"]);
+    expect(message).toContain(
+      bundledSkillText().body("speak-guidance").trim(),
+    );
+    expect(message).not.toContain(
+      bundledSkillText().body("send-message-guidance").trim(),
+    );
+  });
+
+  it("says to text when a chat line reaches them", async () => {
+    const h = setup({ assembleDecisionContext });
+    h.tasks.set("alice", study());
+    h.evaluateDecision.mockResolvedValue(answer("WAKE"));
+    await h.router.receive("alice", texted(stimulus("text")));
+    const { message, guidance } = h.deliveries[0];
+    expect(guidance).toEqual(["send-message-guidance"]);
+    expect(message).toContain(
+      bundledSkillText().body("send-message-guidance").trim(),
+    );
+    expect(message).not.toContain(bundledSkillText().body("speak-guidance").trim());
+  });
+
+  it("says nothing about talking when no line reached them", async () => {
+    const h = setup({ assembleDecisionContext });
+    h.tasks.set("alice", study());
+    h.evaluateDecision.mockResolvedValue(answer("WAKE"));
+    await h.router.receive("alice", {
+      ...stimulus("seen"),
+      sessionKey: "agent:alice:tasks",
+    });
+    const { message, guidance } = h.deliveries[0];
+    expect(guidance).toBeUndefined();
+    expect(message).not.toContain("send_message");
+    expect(message).not.toContain("speak");
   });
 
   it("gives a steer only the guidance its turn lacks, and says what the turn was handed", async () => {
     const h = setup({ assembleDecisionContext });
     h.evaluateDecision.mockResolvedValue(answer("WAKE"));
     await h.router.receive("alice", stimulus("first"));
-    expect(h.deliveries[0].guidance).toEqual(["task-lifecycle"]);
+    expect(h.deliveries[0].guidance).toEqual([
+      "task-lifecycle",
+      "speak-guidance",
+    ]);
     expect(await h.router.runInput("alice")).toEqual({
       keys: [stimulusKey(stimulus("first"))],
       sessionKeys: ["agent:alice:chat:huddle:hall"],

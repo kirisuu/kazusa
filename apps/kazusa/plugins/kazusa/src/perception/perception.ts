@@ -342,6 +342,8 @@ type ReadLines = Pick<PerceptionDelivery, "agentId" | "keys" | "sessionKeys">;
 /** The guidance skills, by what they are for. */
 const GUIDANCE = {
   lifecycle: "task-lifecycle",
+  speak: "speak-guidance",
+  message: "send-message-guidance",
 } as const;
 
 /** Guidance skills for a delivery, by name, and their bodies as it says them. */
@@ -855,6 +857,53 @@ export class Perception {
     return true;
   }
 
+  /** Whether they have nothing to do now: no activity, or its time is up. */
+  async needsActivity(agentId: string): Promise<boolean> {
+    const task = await this.taskStore.lookup(agentId);
+    return (
+      !task ||
+      !(
+        Number.isFinite(Date.parse(task.endAt)) &&
+        Date.parse(task.endAt) > this.deps.clock.time()
+      )
+    );
+  }
+
+  /**
+   * The last run of theirs ended on text and called no tool: nothing they
+   * wrote reached anyone. With no activity that means nothing happened in the
+   * turn, so tell them so in a fresh turn instead of waiting for a check-in.
+   * With an activity under way it is still worth saying when they meant to
+   * speak or text (`about`): that reply never went out. False when there is
+   * nothing to say.
+   */
+  async noticeNoToolCall(
+    agentId: string,
+    about: { readonly speak?: boolean; readonly message?: boolean } = {},
+  ): Promise<boolean> {
+    const needs = await this.needsActivity(agentId);
+    if (!needs && !about.speak && !about.message) return false;
+    const now = this.deps.clock.time();
+    const oneWay = Boolean(about.speak) !== Boolean(about.message);
+    const section = oneWay
+      ? about.speak
+        ? "no-tool-call-speak"
+        : "no-tool-call-message"
+      : "no-tool-call";
+    const stimulus: Stimulus = {
+      id: `no-tool-call:${agentId}:${now}`,
+      sessionKey: `agent:${agentId}:tasks`,
+      sender: "kazusa:taskman",
+      text: this.text(`kazusa-deliveries#${section}`, {}, { agentId }),
+      idle: true,
+      // Against an activity under way (`resume`): the notice still stands.
+      ...(needs ? {} : { resume: true }),
+      timestamp: now,
+    };
+    await this.receive(agentId, stimulus);
+    return true;
+  }
+
   /**
    * Captures the prompt body currently being processed by the character's
    * brain.
@@ -997,11 +1046,18 @@ export class Perception {
     this.notifyBrainState(agentId, "thinking", queued);
   }
 
-  async ended(agentId: string, runId: string, stopped: boolean): Promise<void> {
+  /** What `ended` cleared: the guidance skills the run had been given. */
+  async ended(
+    agentId: string,
+    runId: string,
+    stopped: boolean,
+  ): Promise<readonly string[]> {
     let queued = 0;
     let changed = false;
+    let guidance: readonly string[] = [];
     await this.change(agentId, (state) => {
       if (state.brainRun === runId || state.brainRun === "external") {
+        guidance = state.guidance ?? [];
         this.deps.turnOver?.(agentId);
         delete state.brainRun;
         delete state.brainContext;
@@ -1039,6 +1095,7 @@ export class Perception {
     if (changed) {
       this.notifyBrainState(agentId, "idle", queued);
     }
+    return guidance;
   }
 
   /** Let attention see, and cut off, what the character is saying. */
@@ -1627,7 +1684,12 @@ export class Perception {
           ? this.batch(available.filter((item) => item.action === "STEER"))
           : [];
       if (steering.length) {
-        const guidance = await this.guidanceFor(agentId, state, "steer");
+        const guidance = await this.guidanceFor(
+          agentId,
+          state,
+          "steer",
+          steering,
+        );
         if (this.carry(agentId, state, steering, guidance)) {
           await this.save(agentId, state);
           continue;
@@ -1642,7 +1704,12 @@ export class Perception {
           ? this.batch(available.filter((item) => item.action === "STEER"))
           : [];
         if (steer.length) {
-          const guidance = await this.guidanceFor(agentId, state, "steer");
+          const guidance = await this.guidanceFor(
+            agentId,
+            state,
+            "steer",
+            steer,
+          );
           if (this.carry(agentId, state, steer, guidance)) {
             await this.save(agentId, state);
             continue;
@@ -2429,12 +2496,13 @@ export class Perception {
     agentId: string,
     state: PerceptionState,
     mode: PerceptionDelivery["mode"],
+    bundle: PendingItem[],
   ): Promise<Guidance | undefined> {
     // Called once a brain slot is taken and before the turn is dispatched:
     // a throw here would strand the slot, so a failure costs only the
     // guidance.
     try {
-      return await this.chooseGuidance(agentId, state, mode);
+      return await this.chooseGuidance(agentId, state, mode, bundle);
     } catch (error: unknown) {
       this.warn(error);
       return undefined;
@@ -2445,6 +2513,7 @@ export class Perception {
     agentId: string,
     state: PerceptionState,
     mode: PerceptionDelivery["mode"],
+    bundle: PendingItem[],
   ): Promise<Guidance | undefined> {
     // The console has no activity in the world to choose.
     if (
@@ -2466,9 +2535,17 @@ export class Perception {
           ]
         : [],
     );
-    const names = (needsActivity ? [skills.lifecycle] : []).filter(
-      (name) => !given.has(name),
-    );
+    // Where they can be heard: a line in a huddle is said aloud, a line in a
+    // chat is texted. Said only when that is what reached them, so a turn
+    // about a sighting or a check-in is not told how to talk.
+    const lines = bundle.filter(isChatLine);
+    const inHuddle = lines.some(isHuddle);
+    const inChat = lines.some((item) => !isHuddle(item));
+    const names = [
+      ...(needsActivity ? [skills.lifecycle] : []),
+      ...(inHuddle ? [skills.speak] : []),
+      ...(inChat ? [skills.message] : []),
+    ].filter((name) => !given.has(name));
     if (!names.length) return undefined;
     return {
       names,
@@ -2619,7 +2696,7 @@ export class Perception {
         agentId,
         bundle,
         mode,
-        await this.guidanceFor(agentId, state, mode),
+        await this.guidanceFor(agentId, state, mode, bundle),
       );
       if (mode === "followup") {
         // A new turn: its first build needs this message's embedding, so start

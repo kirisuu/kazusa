@@ -44,6 +44,27 @@ Around now you should be wrapping up.
 
 You have no scheduled activity right now and should pick something to do.
 
+## no-tool-call
+
+Your last turn ended without a tool call, so nothing you wrote reached anyone
+and nothing happened. Do what you meant to do with the tool for it: `start_task`
+or `delay_task` to choose what you do next, `speak` to say something aloud,
+`send_message` to text a chat.
+
+## no-tool-call-message
+
+Your last reply was written as text, not a tool call, so nothing was sent. Send
+it with the `send_message` tool: `sessionKey` is the chat to send to (the address
+on the line you are answering, e.g. `chat:direct:bob`), and `text` is what you
+want to say, one bubble per line.
+
+## no-tool-call-speak
+
+Your last reply was written as text, not a tool call, so nobody heard it. Say
+it with the `speak` tool: `text` is what you say or do, one line per bubble, and
+`to` is the character IDs of the people you are talking to (optional; leave it
+out to talk to whoever is with you).
+
 ## with-you
 
 Talked with since then: {people}.
@@ -155,12 +176,7 @@ single word, a long thought. Talk the way people really talk: loose and
 lived-in, with fragments, trailing thoughts and a plain word where a fancy one
 would do. Make a point once, straight out, rather than as a contrast like "it's
 not X, it's Y". Look at the others' lines too: their words and habits stay
-theirs. Then say the one thing you'd actually say to this moment, as if it were
-the first thing you said today, and stop there; they'll answer, and you'll get
-your next turn. Real talk is short: people rarely get more than a sentence out
-before someone answers, and an action is a few words, not a scene. Over text,
-people type even less: a few words and send, the way people text on Discord,
-like `omw` or `lol same`; a text that needs scrolling is a speech.
+theirs.
 
 {voiceMessage}
 

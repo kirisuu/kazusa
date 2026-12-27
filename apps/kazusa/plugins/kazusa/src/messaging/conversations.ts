@@ -183,9 +183,15 @@ const SAID = z
     `A line is at most ${MAX_LINE.toLocaleString("en")} characters.`,
   );
 
+/** Escaped line breaks a model writes as two characters (a double-escaped JSON string). */
+const ESCAPED_BREAK = /\\r\\n|\\n|\\r/g;
+
 /** The bubbles a said or texted string means: its lines with words in them. */
 export function lines(text: string): string[] {
-  return text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  return text
+    .replace(ESCAPED_BREAK, "\n")
+    .split(/\r?\n/)
+    .filter((line) => line.trim().length > 0);
 }
 
 /**
@@ -328,9 +334,10 @@ const VOICE_ONLY = /^\[voice(?:=[^\][]*)?\]$/;
 
 /**
  * The bubbles as meant: each tidied (`tidyBubble`), a face starting a line
- * wherever it is written (`faceLines`), a sticker at a line's start or end in a
- * bubble of its own (`stickerBubbles`), and a face written as a bubble of its
- * own put on the bubble after it (`aloud`) or left out (a text shows no face).
+ * wherever it is written (`faceLines`), an action beside words in a bubble of
+ * its own (`actionBubbles`), a sticker at a line's start or end in a bubble of
+ * its own (`stickerBubbles`), and a face written as a bubble of its own put on
+ * the bubble after it (`aloud`) or left out (a text shows no face).
  * How a voice message sounds, written on a line of its own, goes on the line
  * after it the same way in a text, over any face; said aloud it is left out.
  */
@@ -343,6 +350,7 @@ export function tidyBubbles(
   for (const line of lines
     .map((line) => tidyBubble(aloud ? line.replace(VOICES, "") : line))
     .flatMap(faceLines)
+    .flatMap((line) => (VOICE.test(line.trim()) ? [line] : actionBubbles(line)))
     .flatMap(stickerBubbles)) {
     const whole = line.trim();
     if (FACE_ONLY.test(whole)) {
@@ -372,6 +380,32 @@ const LATER_TAG = /(?<=\S)\s*(?=\[(?:face=[^\][]+|voice(?:=[^\][]*)?)\])/;
  */
 export function faceLines(line: string): string[] {
   return line.split(LATER_TAG);
+}
+
+/** An action written beside words in one line: `*sets the bag down*`. */
+const INLINE_ACTION =
+  /(?<!\*)\*(?![\s*])([^*]*\p{L}[^*]*)(?<![\s*])\*(?!\*)/gu;
+
+/**
+ * A line with an action written beside words, as the bubbles it means: the
+ * action in one of its own and the words around it in theirs. Characters write
+ * `GYAH!!*trips over the kit*`, `*waves*Hi!`, or `*smiles* and waves`.
+ * `**bold**` and numbers like `2*3*4` are left as typed.
+ */
+export function actionBubbles(line: string): string[] {
+  const out: string[] = [];
+  let at = 0;
+  for (const match of line.matchAll(INLINE_ACTION)) {
+    const start = match.index ?? 0;
+    const before = line.slice(at, start).trim();
+    if (before) out.push(before);
+    out.push(match[0]);
+    at = start + match[0].length;
+  }
+  if (!out.length) return [line];
+  const rest = line.slice(at).trim();
+  if (rest) out.push(rest);
+  return out;
 }
 
 /** `[sticker=<name>]` opening or closing a line with words beside it. */

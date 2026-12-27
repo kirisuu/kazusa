@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
+  actionBubbles,
   heardAs,
   lines,
   readAs,
@@ -12,6 +13,27 @@ import {
   spokenWords,
   written,
 } from "./conversations.ts";
+
+describe("actionBubbles", () => {
+  it("gives an action written beside words a bubble of its own", () => {
+    expect(
+      actionBubbles("GYAH!!*trips over the lockpicking kit and falls backward*"),
+    ).toEqual(["GYAH!!", "*trips over the lockpicking kit and falls backward*"]);
+    expect(actionBubbles("*waves*Hi!")).toEqual(["*waves*", "Hi!"]);
+    expect(actionBubbles("*smiles* and nods")).toEqual([
+      "*smiles*",
+      "and nods",
+    ]);
+    expect(actionBubbles("*sets the bag down*")).toEqual([
+      "*sets the bag down*",
+    ]);
+  });
+
+  it("leaves markup that is not an action as typed", () => {
+    expect(actionBubbles("2*3*4")).toEqual(["2*3*4"]);
+    expect(actionBubbles("**bold** and more")).toEqual(["**bold** and more"]);
+  });
+});
 
 describe("stickerBubbles", () => {
   it("gives a sticker at a line's start or end a bubble of its own", () => {
@@ -108,6 +130,16 @@ describe("lines", () => {
       " running late",
     ]);
     expect(lines("")).toEqual([]);
+  });
+
+  it("reads escaped line breaks as lines", () => {
+    expect(lines("Yahoo! Sensei!\\n*bounces* \\nAre you here?")).toEqual([
+      "Yahoo! Sensei!",
+      "*bounces* ",
+      "Are you here?",
+    ]);
+    expect(lines("one\\r\\ntwo\\rthree")).toEqual(["one", "two", "three"]);
+    expect(lines("one\\n\\ntwo")).toEqual(["one", "two"]);
   });
 });
 

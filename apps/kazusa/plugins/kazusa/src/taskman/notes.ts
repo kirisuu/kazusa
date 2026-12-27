@@ -81,6 +81,10 @@ function closingText(messages: readonly unknown[]): string | undefined {
 export const endedOnUnsaidSpeech = (messages: readonly unknown[]): boolean =>
   SPEECH_MARKUP.test(closingText(messages) ?? "");
 
+/** Whether a run's last assistant message said nothing beyond `NO_REPLY`. */
+export const endedSilently = (messages: readonly unknown[]): boolean =>
+  !closingText(messages);
+
 /**
  * The note a run's messages end on: the text of its last assistant message,
  * without `NO_REPLY`, cut to a line's length. None when that is empty or is

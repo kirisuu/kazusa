@@ -136,11 +136,11 @@ set off, not on the way.
 
 ## speak.text
 
-What you say or do here, a line at a time, the way people talk face to face: a
-few words or a short sentence, then the next line. Something you do is a short
-line of its own between asterisks, like `*sets the controller down*`. Begin your
-first line, and any line where your expression changes, with `[face=<mood>]`,
-like `[face=smug] Told you I'd win.` Your moods: {faces}
+What you say or do here, the way people talk face to face: a few words or a
+short sentence. Something you do is a short line of its own between asterisks,
+like `*sets the controller down*`. Begin your first line, and any line where
+your expression changes, with `[face=<mood>]`, like `[face=smug] Told you I'd
+win.` Your moods: {faces}
 
 ## speak.to
 
